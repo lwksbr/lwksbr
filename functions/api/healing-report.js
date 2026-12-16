@@ -11,6 +11,12 @@ export async function onRequestGet({ request, env }) {
   const month = url.searchParams.get("month") || "";
   const year = url.searchParams.get("year") || "";
   try {
+    await ensureBackups(env.HEALING_DB);
+    if (url.searchParams.get("backups") === "1") {
+      if (!healer || !/^\d{2}$/.test(month) || !/^\d{4}$/.test(year)) return json({ error: "Select a healer, month, and year." }, 400);
+      const { results } = await env.HEALING_DB.prepare("SELECT id, saved_at, row_count FROM healing_report_backups WHERE healer_name = ? COLLATE NOCASE AND report_month = ? AND report_year = ? ORDER BY id DESC LIMIT 20").bind(healer, month, year).all();
+      return json({ backups: results });
+    }
     if (!healer && !month && !year) {
       const { results } = await env.HEALING_DB.prepare("SELECT DISTINCT healer_name FROM healing_entries ORDER BY healer_name COLLATE NOCASE").all();
       return json({ healers: results.map((row) => row.healer_name) });
@@ -32,6 +38,8 @@ export async function onRequestPost({ request, env }) {
   if (!submittedBy) return json({ error: "Sign in through Cloudflare Access." }, 401);
   let body;
   try { body = await request.json(); } catch { return json({ error: "Invalid JSON." }, 400); }
+  await ensureBackups(env.HEALING_DB);
+  if (body.action === "restore") return restoreBackup(env.HEALING_DB, body, submittedBy);
   const healer = clean(body.healer, 80), month = String(body.month ?? ""), year = String(body.year ?? "");
   const rows = body.rows;
   if (!healer || !/^\d{2}$/.test(month) || Number(month) < 1 || Number(month) > 12 || !/^\d{4}$/.test(year) || !Array.isArray(rows) || rows.length === 0 || rows.length > 5000) return json({ error: "Invalid report details or empty report." }, 400);
@@ -41,13 +49,40 @@ export async function onRequestPost({ request, env }) {
   const timestamp = `${String(now.getUTCDate()).padStart(2, "0")}/${String(now.getUTCMonth() + 1).padStart(2, "0")}/${now.getUTCFullYear()} ${String(now.getUTCHours()).padStart(2, "0")}:${String(now.getUTCMinutes()).padStart(2, "0")}:${String(now.getUTCSeconds()).padStart(2, "0")}`;
   try {
     const start = `${year}-${month}-01`;
-    const statements = [env.HEALING_DB.prepare("DELETE FROM healing_entries WHERE healer_name = ? COLLATE NOCASE AND healing_date >= ? AND healing_date < date(?, '+1 month')").bind(healer, start, start)];
+    const { results: oldRows } = await env.HEALING_DB.prepare("SELECT submitted_at, submitted_by, healer_name, healing_date, patient_name, healing_count, rate_per_healing FROM healing_entries WHERE healer_name = ? COLLATE NOCASE AND healing_date >= ? AND healing_date < date(?, '+1 month') ORDER BY healing_date, id").bind(healer, start, start).all();
+    if (rows.length < oldRows.length && body.confirmFewerRows !== true) return json({ error: `This report has ${rows.length} row(s), but the database currently has ${oldRows.length}. Confirm the replacement after checking the report.`, requiresConfirmation: true, existingCount: oldRows.length, replacementCount: rows.length }, 409);
+    const savedAt = new Date().toISOString();
+    const backup = env.HEALING_DB.prepare("INSERT INTO healing_report_backups (healer_name, report_month, report_year, saved_at, saved_by, row_count, records_json) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(healer, month, year, savedAt, submittedBy, oldRows.length, JSON.stringify(oldRows));
+    const statements = [backup, env.HEALING_DB.prepare("DELETE FROM healing_entries WHERE healer_name = ? COLLATE NOCASE AND healing_date >= ? AND healing_date < date(?, '+1 month')").bind(healer, start, start)];
     for (const row of valid) statements.push(env.HEALING_DB.prepare("INSERT INTO healing_entries (submitted_at, submitted_by, healer_name, healing_date, patient_name, healing_count, rate_per_healing) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(timestamp, submittedBy, healer, row.date, row.name, row.count, row.rate));
     await env.HEALING_DB.batch(statements);
-    return json({ ok: true, count: valid.length });
+    return json({ ok: true, count: valid.length, backupCreated: oldRows.length > 0 });
   } catch {
     return json({ error: "Could not replace the database report." }, 500);
   }
+}
+
+async function restoreBackup(db, body, submittedBy) {
+  const backupId = Number(body.backupId);
+  if (!Number.isSafeInteger(backupId) || backupId < 1) return json({ error: "Select a valid saved report." }, 400);
+  try {
+    const backup = await db.prepare("SELECT * FROM healing_report_backups WHERE id = ?").bind(backupId).first();
+    if (!backup) return json({ error: "Saved report was not found." }, 404);
+    const records = JSON.parse(backup.records_json);
+    const start = `${backup.report_year}-${backup.report_month}-01`;
+    const { results: currentRows } = await db.prepare("SELECT submitted_at, submitted_by, healer_name, healing_date, patient_name, healing_count, rate_per_healing FROM healing_entries WHERE healer_name = ? COLLATE NOCASE AND healing_date >= ? AND healing_date < date(?, '+1 month') ORDER BY healing_date, id").bind(backup.healer_name, start, start).all();
+    const now = new Date().toISOString();
+    const statements = [db.prepare("INSERT INTO healing_report_backups (healer_name, report_month, report_year, saved_at, saved_by, row_count, records_json) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(backup.healer_name, backup.report_month, backup.report_year, now, submittedBy, currentRows.length, JSON.stringify(currentRows)), db.prepare("DELETE FROM healing_entries WHERE healer_name = ? COLLATE NOCASE AND healing_date >= ? AND healing_date < date(?, '+1 month')").bind(backup.healer_name, start, start)];
+    for (const row of records) statements.push(db.prepare("INSERT INTO healing_entries (submitted_at, submitted_by, healer_name, healing_date, patient_name, healing_count, rate_per_healing) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(row.submitted_at || now, row.submitted_by || submittedBy, row.healer_name || backup.healer_name, row.healing_date, row.patient_name, row.healing_count, row.rate_per_healing));
+    await db.batch(statements);
+    return json({ ok: true, count: records.length });
+  } catch {
+    return json({ error: "Could not restore the saved report." }, 500);
+  }
+}
+
+async function ensureBackups(db) {
+  await db.prepare("CREATE TABLE IF NOT EXISTS healing_report_backups (id INTEGER PRIMARY KEY AUTOINCREMENT, healer_name TEXT NOT NULL, report_month TEXT NOT NULL, report_year TEXT NOT NULL, saved_at TEXT NOT NULL, saved_by TEXT NOT NULL, row_count INTEGER NOT NULL, records_json TEXT NOT NULL)").run();
 }
 
 function clean(value, max) { return typeof value === "string" ? value.trim().replace(/\s+/g, " ").slice(0, max) : ""; }
