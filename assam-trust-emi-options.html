@@ -1,0 +1,1187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#321239">
+
+<link rel="icon" href="images/favicon.ico" type="image/x-icon">
+
+<title>EMI Options | MCKS Pranic Healing Trust Assam</title>
+
+<style>
+
+:root {
+  --bg: #321239;
+  --cyan: #009acb;
+  --green: #98cb65;
+  --white: #ffffff;
+  --muted: rgba(255,255,255,.72);
+  --card: rgba(255,255,255,.075);
+  --line: rgba(255,255,255,.14);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+
+  background:
+    radial-gradient(
+      circle at 10% 5%,
+      rgba(0,154,203,.16),
+      transparent 30%
+    ),
+    radial-gradient(
+      circle at 90% 85%,
+      rgba(152,203,101,.12),
+      transparent 32%
+    ),
+    var(--bg);
+
+  color: var(--white);
+
+  font-family:
+    Inter,
+    Arial,
+    Helvetica,
+    sans-serif;
+}
+
+
+/* =========================
+   PAGE
+   ========================= */
+
+.page {
+  width: min(100%, 1000px);
+  margin: auto;
+  padding: 28px 18px 45px;
+}
+
+
+/* =========================
+   LOGOS
+   ========================= */
+
+.logo-container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+
+  gap: 20px;
+
+  margin: 5px auto 35px;
+
+  padding: 5px 10px;
+}
+
+.logo-container img {
+  height: 80px;
+  width: auto;
+  object-fit: contain;
+}
+
+
+/* =========================
+   HERO
+   ========================= */
+
+.hero {
+  text-align: center;
+  margin-bottom: 30px;
+}
+
+.eyebrow {
+  color: var(--green);
+
+  font-size: 13px;
+  font-weight: 800;
+
+  letter-spacing: 2px;
+
+  text-transform: uppercase;
+
+  margin-bottom: 10px;
+}
+
+h1 {
+  margin: 0;
+
+  font-size: clamp(30px, 6vw, 48px);
+
+  line-height: 1.1;
+}
+
+h1 span {
+  background:
+    linear-gradient(
+      90deg,
+      var(--cyan),
+      var(--green)
+    );
+
+  -webkit-background-clip: text;
+  background-clip: text;
+
+  color: transparent;
+}
+
+.hero-text {
+  max-width: 700px;
+
+  margin: 15px auto 0;
+
+  color: var(--muted);
+
+  font-size: 15px;
+
+  line-height: 1.6;
+}
+
+
+/* =========================
+   MAIN CARD
+   ========================= */
+
+.emi-card {
+  background: var(--card);
+
+  border: 1px solid var(--line);
+
+  border-radius: 24px;
+
+  padding: clamp(24px, 5vw, 42px);
+
+  box-shadow:
+    0 20px 60px rgba(0,0,0,.22);
+
+  backdrop-filter: blur(8px);
+}
+
+
+/* =========================
+   SECTION TITLE
+   ========================= */
+
+.section-title {
+  color: var(--green);
+
+  font-size: 13px;
+
+  font-weight: 800;
+
+  letter-spacing: 1.5px;
+
+  text-transform: uppercase;
+
+  margin-bottom: 12px;
+}
+
+
+/* =========================
+   AMOUNT INPUT
+   ========================= */
+
+.amount-section {
+  margin-bottom: 30px;
+}
+
+.amount-description {
+  color: var(--muted);
+
+  font-size: 14px;
+
+  line-height: 1.6;
+
+  margin: 0 0 16px;
+}
+
+.amount-input-wrapper {
+  position: relative;
+
+  max-width: 500px;
+}
+
+.currency {
+  position: absolute;
+
+  left: 17px;
+  top: 50%;
+
+  transform: translateY(-50%);
+
+  color: var(--green);
+
+  font-size: 19px;
+
+  font-weight: 800;
+}
+
+#amount {
+  width: 100%;
+
+  padding: 16px 18px 16px 42px;
+
+  border-radius: 13px;
+
+  border: 1px solid var(--line);
+
+  outline: none;
+
+  background: rgba(0,0,0,.18);
+
+  color: var(--white);
+
+  font-size: 18px;
+
+  font-weight: 700;
+
+  transition:
+    border-color .2s ease,
+    box-shadow .2s ease;
+}
+
+#amount::placeholder {
+  color: rgba(255,255,255,.40);
+}
+
+#amount:focus {
+  border-color: var(--cyan);
+
+  box-shadow:
+    0 0 0 3px rgba(0,154,203,.12);
+}
+
+
+/* =========================
+   EMI TABLE
+   ========================= */
+
+.emi-section {
+  margin-top: 10px;
+}
+
+.emi-table {
+  width: 100%;
+
+  border-collapse: separate;
+
+  border-spacing: 0 9px;
+}
+
+.emi-table th {
+  color: var(--muted);
+
+  font-size: 12px;
+
+  font-weight: 700;
+
+  letter-spacing: 1px;
+
+  text-transform: uppercase;
+
+  text-align: left;
+
+  padding: 0 16px 5px;
+}
+
+.emi-table td {
+  padding: 17px 16px;
+
+  background: rgba(0,0,0,.12);
+
+  border-top: 1px solid var(--line);
+
+  border-bottom: 1px solid var(--line);
+
+  font-size: 14px;
+}
+
+.emi-table td:first-child {
+  border-left: 1px solid var(--line);
+
+  border-radius: 12px 0 0 12px;
+
+  font-weight: 800;
+}
+
+.emi-table td:last-child {
+  border-right: 1px solid var(--line);
+
+  border-radius: 0 12px 12px 0;
+
+  color: var(--green);
+
+  font-size: 16px;
+
+  font-weight: 800;
+
+  text-align: right;
+}
+
+.emi-table tr:hover td {
+  background: rgba(255,255,255,.055);
+}
+
+
+/* =========================
+   TERMS LINK
+   ========================= */
+
+.terms-note {
+  margin-top: 25px;
+
+  padding: 16px;
+
+  border-radius: 13px;
+
+  background: rgba(152,203,101,.07);
+
+  border: 1px solid rgba(152,203,101,.18);
+
+  color: var(--muted);
+
+  font-size: 13px;
+
+  line-height: 1.6;
+
+  text-align: center;
+}
+
+.terms-note a {
+  color: var(--green);
+
+  font-weight: 800;
+
+  text-decoration: none;
+}
+
+.terms-note a:hover {
+  text-decoration: underline;
+}
+
+
+/* =========================
+   WHATSAPP SECTION
+   ========================= */
+
+.whatsapp-section {
+  margin-top: 28px;
+
+  padding-top: 28px;
+
+  border-top: 1px solid var(--line);
+
+  text-align: center;
+}
+
+.whatsapp-title {
+  color: var(--green);
+
+  font-size: 13px;
+
+  font-weight: 800;
+
+  letter-spacing: 1.5px;
+
+  text-transform: uppercase;
+
+  margin-bottom: 10px;
+}
+
+.whatsapp-text {
+  max-width: 600px;
+
+  margin: 0 auto 18px;
+
+  color: var(--muted);
+
+  font-size: 14px;
+
+  line-height: 1.6;
+}
+
+.whatsapp-button {
+  display: inline-flex;
+
+  align-items: center;
+
+  justify-content: center;
+
+  gap: 9px;
+
+  padding: 13px 25px;
+
+  border-radius: 11px;
+
+  background:
+    linear-gradient(
+      135deg,
+      var(--cyan),
+      var(--green)
+    );
+
+  color: #ffffff;
+
+  text-decoration: none;
+
+  font-size: 14px;
+
+  font-weight: 800;
+
+  transition:
+    transform .15s ease,
+    filter .15s ease;
+}
+
+.whatsapp-button:hover {
+  filter: brightness(1.08);
+
+  transform: translateY(-1px);
+}
+
+.whatsapp-button:active {
+  transform: scale(.98);
+}
+
+
+/* =========================
+   FOOTER / CONTACT
+   ========================= */
+
+.contact-section {
+  margin-top: 40px;
+
+  padding: 28px 20px;
+
+  border-top: 1px solid var(--line);
+
+  text-align: center;
+}
+
+.contact-title {
+  color: var(--green);
+
+  font-size: 13px;
+
+  font-weight: 800;
+
+  letter-spacing: 1.5px;
+
+  text-transform: uppercase;
+
+  margin-bottom: 15px;
+}
+
+.centre-name {
+  font-size: 18px;
+
+  font-weight: 800;
+
+  line-height: 1.4;
+
+  margin-bottom: 12px;
+}
+
+.centre-subtitle {
+  color: var(--muted);
+
+  font-size: 13px;
+
+  line-height: 1.5;
+
+  margin-bottom: 20px;
+}
+
+.contact-info {
+  display: flex;
+
+  flex-wrap: wrap;
+
+  justify-content: center;
+
+  gap: 10px 25px;
+
+  color: var(--muted);
+
+  font-size: 13px;
+
+  line-height: 1.6;
+}
+
+.contact-info a {
+  color: var(--white);
+
+  text-decoration: none;
+}
+
+.contact-info a:hover {
+  color: var(--green);
+}
+
+.address {
+  max-width: 650px;
+
+  margin: 18px auto 0;
+
+  color: var(--muted);
+
+  font-size: 13px;
+
+  line-height: 1.6;
+}
+
+
+/* ================================
+   TERMS & POLICIES FOOTER
+   ================================ */
+
+.policy-footer {
+  margin-top: 5px;
+
+  padding: 22px 20px;
+
+  border-top: 1px solid rgba(255,255,255,.14);
+
+  border-bottom: 1px solid rgba(255,255,255,.14);
+
+  background: rgba(255,255,255,.035);
+
+  text-align: center;
+}
+
+.policy-footer-title {
+  color: #98cb65;
+
+  font-size: 12px;
+
+  font-weight: 800;
+
+  letter-spacing: 1.5px;
+
+  text-transform: uppercase;
+
+  margin-bottom: 15px;
+}
+
+.policy-links {
+  display: flex;
+
+  justify-content: center;
+
+  align-items: center;
+
+  flex-wrap: wrap;
+
+  gap: 8px 24px;
+}
+
+.policy-links a {
+  color: rgba(255,255,255,.78);
+
+  text-decoration: none;
+
+  font-size: 13px;
+
+  font-weight: 600;
+
+  transition: color .2s ease;
+}
+
+.policy-links a:hover {
+  color: #98cb65;
+}
+
+.policy-links a:not(:last-child)::after {
+  content: "•";
+
+  color: rgba(255,255,255,.30);
+
+  margin-left: 24px;
+}
+
+.back-payment-link {
+  display: block;
+  margin: 8px auto 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.back-payment-link:hover {
+  color: var(--green);
+}
+/* =========================
+   MOBILE
+   ========================= */
+
+@media (max-width: 650px) {
+
+  .page {
+    padding:
+      18px 12px 35px;
+  }
+
+  .logo-container {
+    gap: 20px;
+
+    margin-bottom: 26px;
+  }
+
+  .logo-container img {
+    height: 70px;
+  }
+
+  .emi-card {
+    border-radius: 20px;
+
+    padding: 22px 16px;
+  }
+
+  .emi-table th,
+  .emi-table td {
+    padding: 14px 11px;
+  }
+
+  .emi-table th {
+    font-size: 10px;
+  }
+
+  .emi-table td {
+    font-size: 13px;
+  }
+
+  .emi-table td:last-child {
+    font-size: 14px;
+  }
+
+  .whatsapp-button {
+    width: 100%;
+  }
+
+  .contact-section {
+    margin-top: 30px;
+
+    padding: 25px 10px;
+  }
+
+  .centre-name {
+    font-size: 16px;
+  }
+
+  .contact-info {
+    flex-direction: column;
+
+    gap: 5px;
+  }
+
+  .policy-footer {
+    margin-top: 32px;
+
+    padding: 20px 12px;
+  }
+
+  .policy-links {
+    flex-direction: column;
+
+    gap: 11px;
+  }
+
+  .policy-links a:not(:last-child)::after {
+    display: none;
+  }
+
+  .policy-links a {
+    font-size: 12px;
+  }
+
+}
+
+/* Customer agreement fields */
+.customer-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin:0 0 22px}
+.customer-fields label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700;color:#51465e}
+.customer-fields input,.customer-fields select{width:100%;padding:11px;border:1px solid #cfc4dc;border-radius:8px;font:inherit;color:#2d2636;background:#fff}
+#amount[readonly]{background:#f8f5fb;font-weight:700;color:#000!important}
+.agreement-action{margin:18px 0;text-align:center}
+.agreement-action button,.print-agreement{border:0;border-radius:9px;padding:12px 18px;background:#8062a8;color:#fff;font:700 15px Arial,Helvetica,sans-serif;cursor:pointer}
+.agreement-action button:disabled{opacity:.5;cursor:not-allowed}
+#amount[readonly]{color:#000!important}
+.down-payment-error{display:block;margin-top:6px;color:#b42318;font-size:12px;line-height:1.4;font-weight:400}
+.down-payment-error:empty{display:none}
+.admin-access{text-align:center;margin:26px auto 8px}
+.admin-mode-button{padding:9px 15px;border:1px solid #d9cce8;border-radius:8px;background:#eee7f6;color:#503b6e;font:700 13px Arial,Helvetica,sans-serif;cursor:pointer}
+.admin-months-control{display:block;max-width:320px;margin:12px auto 0;color:#51465e;font-size:13px;font-weight:700}
+.admin-months-control select{display:block;width:100%;margin-top:6px;padding:9px;border:1px solid #cfc4dc;border-radius:8px;background:#fff;color:#2d2636;font:inherit}
+.admin-months-control[hidden]{display:none!important}
+</style>
+</head>
+
+
+<body>
+
+<main class="page">
+
+
+  <!-- =========================
+       LOGOS
+       ========================= -->
+
+  <header class="logo-container">
+
+    <img
+      src="images/lwks-logo.png"
+      alt="Lightworkers Logo"
+    >
+
+    <img
+      src="images/ph-logo.png"
+      alt="Pranic Healing Logo"
+    >
+
+  </header>
+
+
+  <!-- =========================
+       HERO
+       ========================= -->
+
+  <section class="hero">
+
+    <div class="eyebrow">
+      Flexible Payment Options
+    </div>
+
+    <h1>
+      <span>EMI Options</span>
+    </h1>
+
+    <p class="hero-text">
+      Enter the amount you wish to pay and view the
+      available installment options for 2 to 4 months.
+	  <br>
+	  Provided by M/S Lightworkers Brahamaputra
+    </p>
+
+  </section>
+
+
+  <!-- =========================
+       EMI CARD
+       ========================= -->
+
+  <section class="emi-card">
+
+
+    <div class="customer-fields" aria-label="Customer and payment details">
+      <label for="customerName">Name<input id="customerName" type="text" maxlength="80" autocomplete="name" placeholder="Customer name" required></label>
+      <label for="totalAmount">Total Amount (₹)<input id="totalAmount" type="number" min="1" step="1" placeholder="Enter total amount" required></label>
+      <label for="downPayment">Down-payment Amount (₹)<input id="downPayment" type="number" min="0" step="1" value="0" required><span id="downPaymentError" class="down-payment-error" role="alert"></span></label>
+      <label for="serviceName">Service<input id="serviceName" type="text" maxlength="100" placeholder="Service / product" required></label>
+<label for="agreementMonths">EMI Number of Months<select id="agreementMonths"><option value="2">2 Months</option><option value="3" selected>3 Months</option><option value="4">4 Months</option></select></label>
+    </div>
+    <!-- AMOUNT -->
+
+    <div class="amount-section">
+
+      <div class="section-title">
+        Principal Amount after Down-payment
+      </div>
+
+      <p class="amount-description">Principal is calculated as total amount minus down-payment. EMI is calculated on this principal.</p>
+
+      <div class="amount-input-wrapper">
+
+        <span class="currency">₹</span>
+
+        <input
+          type="number"
+          id="amount"
+          placeholder="Enter amount"
+          min="1"
+          step="1"
+          inputmode="numeric"
+          aria-label="Principal amount"
+          readonly
+        >
+
+      </div>
+
+    </div>
+
+
+    <!-- EMI OPTIONS -->
+
+    <div class="emi-section">
+
+      <div class="section-title">
+        Available EMI Options
+      </div>
+
+      <table class="emi-table">
+
+        <thead>
+          <tr>
+            <th>Tenure</th>
+            <th>Monthly EMI</th>
+          </tr>
+        </thead>
+
+        <tbody id="emiTableBody">
+
+          <tr>
+            <td>2 Months</td>
+            <td class="emi-value">₹0</td>
+          </tr>
+          <tr>
+            <td>3 Months</td>
+            <td class="emi-value">₹0</td>
+          </tr>
+
+          <tr>
+            <td>4 Months</td>
+            <td class="emi-value">₹0</td>
+          </tr>
+
+          <tr>
+            <td>5 Months</td>
+            <td class="emi-value">₹0</td>
+          </tr>
+
+          <tr>
+            <td>6 Months</td>
+            <td class="emi-value">₹0</td>
+          </tr>
+
+          <tr>
+            <td>7 Months</td>
+            <td class="emi-value">₹0</td>
+          </tr>
+
+          <tr>
+            <td>8 Months</td>
+            <td class="emi-value">₹0</td>
+          </tr>
+
+          <tr>
+            <td>9 Months</td>
+            <td class="emi-value">₹0</td>
+          </tr>
+
+        </tbody>
+
+      </table>
+
+    </div>
+
+
+      <div class="agreement-action"><button type="button" id="prepareAgreement" disabled>Review Terms &amp; Print Agreement</button><p id="agreementStatus" class="amount-description" aria-live="polite">Enter the customer name, service, and amounts to prepare the agreement.</p></div>
+    <!-- TERMS -->
+
+    <div class="terms-note">
+
+      EMI calculations are subject to the applicable terms
+      and conditions.
+
+      <br>
+
+      <a href="assam-trust-emi-terms.html">
+        See our Terms & Conditions regarding EMI
+        and how it is calculated →
+      </a>
+
+    </div>
+
+
+    <!-- WHATSAPP -->
+
+    <div class="whatsapp-section">
+
+      <div class="whatsapp-title">
+        Need Help With EMI?
+      </div>
+
+      <p class="whatsapp-text">
+        Contact us to know more about our EMI options,
+        installment plans and payment process.
+      </p>
+
+      <a
+        href="https://api.whatsapp.com/send?phone=917578039696&text=I%20would%20like%20to%20know%20more%20about%20the%20EMI%20Options"
+        class="whatsapp-button"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        💬 Contact Us on WhatsApp
+      </a>
+		<a href="assam_trust_pay.html" class="back-payment-link">
+			← Go Back
+		</a>
+    </div>
+
+
+  </section>
+
+
+  <!-- =========================
+       FOOTER / CONTACT
+       ========================= -->
+
+  <section class="contact-section">
+
+    <div class="contact-title">
+      Contact Us
+    </div>
+
+    <div class="centre-name">
+      GMCKS Lightworkers Brahamaputra
+    </div>
+
+    <div class="centre-subtitle">
+      Pranic Healing and Arhatic Yoga Centre
+    </div>
+
+
+    <div class="contact-info">
+
+      <div>
+        📞
+        <a href="tel:+919314007364">
+          +91 9314007364
+        </a>
+        /
+        <a href="tel:+917578039696">
+          +91 7578039696
+        </a>
+      </div>
+
+      <div>
+        ✉️
+        <a href="mailto:gmckslightworkersbrahamaputra@gmail.com">
+          gmckslightworkersbrahamaputra@gmail.com
+        </a>
+      </div>
+
+    </div>
+
+
+    <div class="address">
+
+      📍 4th Floor, Advika Tower, H No. 87,
+      MG Road, Pan Bazar,
+      Opp. Sukreswar Ghat Park,
+      Guwahati - 781001
+
+    </div>
+
+  </section>
+
+
+  <!-- =========================
+       TERMS & POLICIES
+       ========================= -->
+
+  <section class="policy-footer">
+
+    <div class="policy-footer-title">
+      Terms & Policies
+    </div>
+
+    <div class="policy-links">
+
+      <a href="terms-policies.html#terms">
+        Terms and Conditions
+      </a>
+
+      <a href="terms-policies.html#privacy">
+        Privacy Policy
+      </a>
+
+      <a href="terms-policies.html#refund">
+        Cancellation and Refund
+      </a>
+
+      <a href="terms-policies.html#shipping">
+        Shipping and Exchange
+      </a>
+
+      <a href="terms-policies.html#about-us">
+        About Us
+      </a>
+
+    </div>
+
+  </section>
+
+
+<section class="admin-access" aria-label="Extended EMI options"><button type="button" id="adminModeButton" class="admin-mode-button" aria-label="Show extended EMI options" aria-pressed="false">Admin Mode</button><label id="adminMonthsControl" class="admin-months-control" for="adminVisibleMonths" hidden>Show EMI options up to<select id="adminVisibleMonths"><option value="2">2 Months</option><option value="3">3 Months</option><option value="4">4 Months</option><option value="5">5 Months</option><option value="6" selected>6 Months</option><option value="7">7 Months</option><option value="8">8 Months</option><option value="9">9 Months</option><option value="10">10 Months</option><option value="11">11 Months</option><option value="12">12 Months</option></select></label></section>
+</main>
+
+
+<script>
+
+/*
+  EMI CALCULATION
+
+  Excel formula:
+
+  =CEILING.MATH(
+      B2 * (1 + MAX(0, months - 3) * 1% + 5%),
+      months
+   ) / months
+
+  This JavaScript reproduces the same calculation.
+
+  B2 = amount entered by the user.
+*/
+
+
+const amountInput = document.getElementById("amount");
+
+const emiValues = document.querySelectorAll(".emi-value");
+
+
+function ceilingMath(number, significance) {
+
+  return Math.ceil(number / significance) * significance;
+
+}
+
+
+function calculateEMI() {
+
+  const amount = parseFloat(amountInput.value);
+
+
+  // If no valid amount has been entered,
+  // show ₹0 for every option.
+
+  if (!amount || amount <= 0) {
+
+    emiValues.forEach(function(cell) {
+
+      cell.textContent = "₹0";
+
+    });
+
+    return;
+
+  }
+
+
+  emiValues.forEach(function(cell, index) {
+
+    const months = index + 2;
+
+
+    /*
+      Excel:
+
+      B2 * (1 + MAX(0, months - 3) * 1% + 5%)
+
+      Equivalent JavaScript:
+
+      amount * (1 + Math.max(0, months - 3) * 0.01 + 0.05)
+    */
+
+    const totalAmount =
+      amount *
+      (
+        1 +
+        Math.max(0, months - 3) * 0.01 +
+        0.05
+      );
+
+
+    /*
+      Excel:
+
+      CEILING.MATH(totalAmount, months) / months
+    */
+
+    const roundedTotal =
+      ceilingMath(totalAmount, months);
+
+    const monthlyEMI =
+      roundedTotal / months;
+
+
+    /*
+      Format the result in Indian currency style.
+    */
+
+    cell.textContent =
+      "₹" +
+      monthlyEMI.toLocaleString(
+        "en-IN",
+        {
+          maximumFractionDigits: 0
+        }
+      );
+
+  });
+
+}
+
+
+/*
+  Recalculate whenever the amount changes.
+*/
+
+amountInput.addEventListener(
+  "input",
+  calculateEMI
+);
+
+
+/*
+  Initial calculation.
+*/
+
+calculateEMI();
+
+</script>
+
+
+<script>
+(function(){
+ const name=document.getElementById('customerName'),service=document.getElementById('serviceName'),total=document.getElementById('totalAmount'),down=document.getElementById('downPayment'),downPaymentError=document.getElementById('downPaymentError'),principal=document.getElementById('amount'),monthsSelect=document.getElementById('agreementMonths'),button=document.getElementById('prepareAgreement'),status=document.getElementById('agreementStatus'),adminButton=document.getElementById('adminModeButton'),adminMonthsControl=document.getElementById('adminMonthsControl'),adminMonthsSelect=document.getElementById('adminVisibleMonths');
+ let adminMode=false; // Convenience UI toggle only; it is not authentication.
+ const money=n=>Math.round(n).toLocaleString('en-IN');
+ function ceilingMath(n,s){return Math.ceil(n/s)*s}
+ [...document.querySelectorAll('#emiTableBody tr')].forEach((row,index)=>{const m=index+2;row.dataset.months=String(m);row.hidden=m>4});
+ function recalculate(){
+  const t=Number(total.value),d=Number(down.value),p=t-d,minimumDownPayment=Number.isFinite(t)&&t>0?Math.ceil(t*0.5):0;
+  const belowMinimum=!adminMode&&minimumDownPayment>0&&Number.isFinite(d)&&d<minimumDownPayment;
+  downPaymentError.textContent=belowMinimum?`Down-payment must be at least ₹${minimumDownPayment.toLocaleString('en-IN')} (50%, rounded up to the nearest rupee). Please enter this minimum or contact admin to know more.`:String();
+  const valid=name.value.trim().length>0&&service.value.trim().length>0&&Number.isFinite(t)&&t>0&&Number.isFinite(d)&&d>=0&&d<t&&(adminMode||d>=minimumDownPayment);
+  principal.value=valid?String(p):'';
+  document.querySelectorAll('.emi-value').forEach((cell,index)=>{const m=Number(cell.closest('tr').dataset.months||index+2),rate=5+Math.max(0,m-3),payable=valid?ceilingMath(p*(1+rate/100),m):0;cell.textContent='₹'+money(valid?payable/m:0)});
+  button.disabled=!valid;
+  status.textContent=valid?'Choose a tenure, then review the terms and print the agreement.':'Enter a name, service, total amount, and a down-payment smaller than the total.';
+ }
+ [name,service,total,down,monthsSelect].forEach(el=>{el.addEventListener('input',recalculate);el.addEventListener('change',recalculate)});
+ function updateAdminMonths(){
+  const maxMonths=Number(adminMonthsSelect.value),currentTenure=Number(monthsSelect.value)||3;
+  document.querySelectorAll('#emiTableBody tr').forEach(row=>{row.hidden=Number(row.dataset.months)>maxMonths});
+  monthsSelect.innerHTML='';
+  for(let m=2;m<=maxMonths;m++){const option=document.createElement('option');option.value=String(m);option.textContent=m+' Months';monthsSelect.appendChild(option)}
+  monthsSelect.value=String(currentTenure<=maxMonths?currentTenure:maxMonths);
+  recalculate();
+ }
+ adminMonthsSelect.addEventListener('change',updateAdminMonths);
+adminButton.addEventListener('click',()=>{if(adminMode)return;adminMode=true;for(let m=5;m<=12;m++){let row=document.querySelector('#emiTableBody tr[data-months="'+m+'"]');if(!row){row=document.createElement('tr');row.dataset.months=String(m);row.innerHTML='<td>'+m+' Months</td><td class="emi-value">₹0</td>';document.getElementById('emiTableBody').appendChild(row)}}adminButton.setAttribute('aria-pressed','true');adminButton.textContent='Admin Mode Enabled';adminMonthsControl.hidden=false;adminMonthsSelect.value='6';status.textContent='Admin Mode is enabled as a convenience control. Use extended terms only with approval.';updateAdminMonths()});
+ button.addEventListener('click',()=>{const t=Number(total.value),d=Number(down.value),p=t-d,m=Number(monthsSelect.value),rate=5+Math.max(0,m-3),payable=ceilingMath(p*(1+rate/100),m),charge=payable-p,monthly=payable/m;const agreement={flow:'assam-trust',name:name.value.trim(),service:service.value.trim(),total:t,down:d,principal:p,months:m,rate,charge,payable,monthly,createdAt:Date.now()};try{sessionStorage.setItem('emiAgreementData:assam-trust',JSON.stringify(agreement));window.location.href='assam-trust-emi-terms.html'}catch(error){console.error('Unable to prepare the agreement:',error);status.textContent='Could not save agreement details in this browser tab. Please allow session storage and try again.'}});
+ recalculate();
+})();
+</script>
+</body>
+</html>
