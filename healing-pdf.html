@@ -35,6 +35,8 @@
   <p class="small">Load records from the database for the selected healer and month/year, then review or edit them before preparing the summary.</p>
   <div class="actions">
     <button id="loadDbBtn" class="primary">Load database data</button>
+    <select id="backupChoice" class="hidden" aria-label="Saved report versions"></select>
+    <button id="restoreBtn" class="secondary hidden" type="button">Restore saved version</button>
     <button class="secondary" id="addRowBtn">Add row</button>
     <button class="secondary" id="clearBtn">Clear data</button>
   </div>
@@ -127,7 +129,24 @@ async function loadHealers(){
   $('healerStatus').textContent=`${data.healers.length} healer(s) available from the database.`;
  }catch(error){$('healerChoice').replaceChildren(new Option('Could not load healers',''));$('healerStatus').textContent=error.message;}
 }
+async function loadBackups(){
+ const healer=$('healerChoice').value,month=$('month').value,year=$('year').value;
+ if(!healer)return;
+ try{const params=new URLSearchParams({healer,month,year,backups:'1'});const response=await fetch(`/api/healing-report?${params}`);const data=await response.json();if(!response.ok)throw Error(data.error||'Could not load saved versions.');
+  const select=$('backupChoice');select.replaceChildren(new Option('Restore a saved version…',''),...data.backups.map(item=>new Option(`${item.saved_at} · ${item.row_count} row(s)`,String(item.id))));
+  select.classList.toggle('hidden',!data.backups.length);$('restoreBtn').classList.toggle('hidden',!data.backups.length);
+ }catch(error){setStatus('importStatus',error.message)}
+}
 $('healerChoice').addEventListener('change',()=>{rows=[];preparedRows=[];summaryRows=[];renderLog();$('summarySection').classList.add('hidden');$('importStatus').textContent='Load records for the selected healer and month/year.';});
+['healerChoice','month','year'].forEach(id=>$(id).addEventListener('change',loadBackups));
+async function restoreSavedVersion(){
+ const backupId=$('backupChoice').value;if(!backupId){alert('Choose a saved report version first.');return}
+ if(!confirm('Restore this saved version? It will replace the current database rows for this healer and month. The current rows will also be saved as a version.'))return;
+ $('restoreBtn').disabled=true;
+ try{const response=await fetch('/api/healing-report',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'restore',backupId:Number(backupId)})});const data=await response.json();if(!response.ok)throw Error(data.error||'Could not restore saved report.');await loadDatabaseRows();await loadBackups();setStatus('importStatus',`Saved version restored (${data.count} row(s)).`);}
+ catch(error){alert(error.message)}finally{$('restoreBtn').disabled=false}
+}
+$('restoreBtn').addEventListener('click',restoreSavedVersion);
 loadHealers();
 function parseDate(v){
  if(v instanceof Date && !isNaN(v)) return `${v.getFullYear()}-${String(v.getMonth()+1).padStart(2,'0')}-${String(v.getDate()).padStart(2,'0')}`;
@@ -330,9 +349,12 @@ function topHeader(first=false){
   doc.setFont(pdfFont,'normal');doc.setFontSize(8);doc.setTextColor(100,91,110);doc.text(`Page ${p} of ${total}`,pageW/2,pageH-9,{align:'center'});
  }
  const filename=`${safeFile(healer)}_${month}_${year}_Summary.pdf`;
- const response=await fetch('/api/healing-report',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({healer,month:$('month').value,year,rows:preparedRows.map(r=>({date:r.date,name:r.name,count:Number(r.count),rate:Number(r.rate)}))})});
- const result=await response.json();if(!response.ok)throw Error(result.error||'Could not replace database records.');
+ const payload={healer,month:$('month').value,year,rows:preparedRows.map(r=>({date:r.date,name:r.name,count:Number(r.count),rate:Number(r.rate)}))};
+ let response=await fetch('/api/healing-report',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});let result=await response.json();
+ if(response.status===409&&result.requiresConfirmation){if(!confirm(`${result.error}\n\nProceed with this replacement? A backup of the current database report will be kept.`))return;payload.confirmFewerRows=true;response=await fetch('/api/healing-report',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});result=await response.json();}
+ if(!response.ok)throw Error(result.error||'Could not replace database records.');
  doc.save(filename);
+ await loadBackups();
  } catch(e) {
    console.error('PDF generation failed.',e);
    alert(e.message||'The PDF could not be generated. Please reload the page and try again.');
