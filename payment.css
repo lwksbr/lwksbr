@@ -285,3 +285,6 @@ label { display: grid; gap: 6px; margin: 12px 0; }
   .qr-code { width: 220px; height: 220px; }
   .upi-section > img:first-child { width: 150px; }
 }
+
+.customer-fields input.missing-detail { border: 2px solid #ff7b72; box-shadow: 0 0 0 3px rgba(255,123,114,.24); background: #fff3f1; }
+

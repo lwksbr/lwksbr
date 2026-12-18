@@ -1,5 +1,5 @@
 const HEALERS = new Set(["Namita Kothari", "Mamta Harlalka", "Smarita Sen", "Pinky Jain", "Ashalata Besi"]);
-const RATES = new Set([800, 1000, 1200]);
+const RATES = new Set([0, 800, 1000]);
 
 export async function onRequestPost({ request, env }) {
   if (!env.HEALING_DB) return json({ error: "Database is not configured." }, 503);

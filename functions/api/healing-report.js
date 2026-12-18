@@ -43,8 +43,9 @@ export async function onRequestPost({ request, env }) {
   const healer = clean(body.healer, 80), month = String(body.month ?? ""), year = String(body.year ?? "");
   const rows = body.rows;
   if (!healer || !/^\d{2}$/.test(month) || Number(month) < 1 || Number(month) > 12 || !/^\d{4}$/.test(year) || !Array.isArray(rows) || rows.length === 0 || rows.length > 5000) return json({ error: "Invalid report details or empty report." }, 400);
+  if (isLockedMonth(year, month) && !validAdminPassword(body.adminPassword)) return json({ error: "This report month is locked. Enter the current admin password (DDMMYYYY) to replace its records." }, 403);
   const valid = rows.map((row) => ({ date: String(row.date ?? ""), name: clean(row.name, 120), count: Number(row.count), rate: Number(row.rate) }));
-  if (valid.some((row) => !/^\d{4}-\d{2}-\d{2}$/.test(row.date) || row.date.slice(0, 4) !== year || row.date.slice(5, 7) !== month || !row.name || !Number.isInteger(row.count) || row.count < 1 || row.count > 10 || !Number.isInteger(row.rate) || row.rate <= 0 || row.rate > 100000)) return json({ error: "One or more report rows are invalid." }, 400);
+  if (valid.some((row) => !/^\d{4}-\d{2}-\d{2}$/.test(row.date) || row.date.slice(0, 4) !== year || row.date.slice(5, 7) !== month || !row.name || !Number.isInteger(row.count) || row.count < 1 || row.count > 10 || !Number.isInteger(row.rate) || row.rate < 0 || row.rate > 100000)) return json({ error: "One or more report rows are invalid." }, 400);
   const now = new Date();
   const timestamp = `${String(now.getUTCDate()).padStart(2, "0")}/${String(now.getUTCMonth() + 1).padStart(2, "0")}/${now.getUTCFullYear()} ${String(now.getUTCHours()).padStart(2, "0")}:${String(now.getUTCMinutes()).padStart(2, "0")}:${String(now.getUTCSeconds()).padStart(2, "0")}`;
   try {
@@ -68,6 +69,7 @@ async function restoreBackup(db, body, submittedBy) {
   try {
     const backup = await db.prepare("SELECT * FROM healing_report_backups WHERE id = ?").bind(backupId).first();
     if (!backup) return json({ error: "Saved report was not found." }, 404);
+    if (isLockedMonth(backup.report_year, backup.report_month) && !validAdminPassword(body.adminPassword)) return json({ error: "This report month is locked. Enter the current admin password (DDMMYYYY) to restore it." }, 403);
     const records = JSON.parse(backup.records_json);
     const start = `${backup.report_year}-${backup.report_month}-01`;
     const { results: currentRows } = await db.prepare("SELECT submitted_at, submitted_by, healer_name, healing_date, patient_name, healing_count, rate_per_healing FROM healing_entries WHERE healer_name = ? COLLATE NOCASE AND healing_date >= ? AND healing_date < date(?, '+1 month') ORDER BY healing_date, id").bind(backup.healer_name, start, start).all();
@@ -79,6 +81,19 @@ async function restoreBackup(db, body, submittedBy) {
   } catch {
     return json({ error: "Could not restore the saved report." }, 500);
   }
+}
+
+function isLockedMonth(year, month) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit" }).formatToParts(new Date());
+  const currentYear = Number(parts.find((part) => part.type === "year").value);
+  const currentMonth = Number(parts.find((part) => part.type === "month").value);
+  return Number(year) * 12 + Number(month) - 1 < currentYear * 12 + currentMonth - 2;
+}
+
+function validAdminPassword(value) {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", day: "2-digit", month: "2-digit", year: "numeric" }).formatToParts(new Date());
+  const get = (type) => parts.find((part) => part.type === type).value;
+  return typeof value === "string" && value === `${get("day")}${get("month")}${get("year")}`;
 }
 
 async function ensureBackups(db) {

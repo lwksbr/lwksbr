@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="images/favicon.ico" type="image/x-icon">
+<link rel="icon" href="/favicon.ico" type="image/x-icon">
 
 <title>Healing Log to PDF Generator | Lightworkers Brahamaputra</title>
 <style>
@@ -27,6 +27,8 @@
     <div class="field"><label for="year">Year</label><input id="year" type="number" min="1900" max="2100" required></div>
     <div class="field"><label for="currency">Amounts</label><select id="currency"><option value="₹">Indian Rupees (₹)</option><option value="">Numbers only</option></select></div>
   </div>
+  <div id="adminUnlockWrap" class="field hidden" style="margin-top:14px;max-width:420px"><label for="adminPassword">Admin password to edit this locked month</label><input id="adminPassword" type="password" inputmode="numeric" autocomplete="off" placeholder="Current DDMMYYYY"><span class="help">Older monthly reports can be fetched and printed. Enter the current DDMMYYYY password to edit or replace them.</span></div>
+  <div id="monthLockStatus" class="notice hidden" style="margin-top:12px" aria-live="polite"></div>
   <div class="actions"><button type="button" class="secondary" id="clearTopBtn">Clear Data / Refresh</button></div>
 </section>
 
@@ -84,7 +86,7 @@
     <button id="pdfBtnBottom">Generate &amp; download PDF</button>
     <button class="secondary" id="backBtn">Back to healing log</button>
   </div>
-<p class="small">After generating the PDF, this report replaces the database records for this healer and month/year.</p>
+<p class="small">Generating the PDF saves the reviewed report to the database when the selected month is editable. Locked months can be fetched and printed without changing their database records.</p>
 </section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
@@ -106,6 +108,11 @@ monthEl.value=defaultMonth;
 yearEl.value=String(defaultYear);
 let rows=[], preparedRows=[], summaryRows=[];
 const $=id=>document.getElementById(id);
+function currentAdminPassword(){const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',day:'2-digit',month:'2-digit',year:'numeric'}).formatToParts(new Date());const get=t=>parts.find(p=>p.type===t).value;return `${get('day')}${get('month')}${get('year')}`;}
+function selectedMonthIsLocked(){const y=Number($('year').value),m=Number($('month').value);if(!y||!m)return false;const nowParts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit'}).formatToParts(new Date());const cy=Number(nowParts.find(p=>p.type==='year').value),cm=Number(nowParts.find(p=>p.type==='month').value);return y*12+(m-1)<cy*12+(cm-1)-1;}
+function adminUnlocked(){return $('adminPassword').value===currentAdminPassword();}
+function syncMonthLock(){const locked=selectedMonthIsLocked(),readOnly=locked&&!adminUnlocked();$('adminUnlockWrap').classList.toggle('hidden',!locked);$('monthLockStatus').classList.toggle('hidden',!locked);$('monthLockStatus').textContent=readOnly?'This month is locked. You can load the records and prepare or print the report. Enter the admin password to enable editing and database replacement.':'Admin access enabled for this older month.';if(rows.length)renderLog();['addRowBtn','addRowBtnBottom','clearBtn','clearTopBtn','restoreBtn'].forEach(id=>{const el=$(id);if(el)el.disabled=readOnly;});}
+function reportReadOnly(){return selectedMonthIsLocked()&&!adminUnlocked();}
 // Report amounts are displayed as whole numbers: no grouping commas or decimal places.
 const money=n=>String(Math.round(Number(n||0)));
 function cleanNumeric(v){
@@ -134,20 +141,21 @@ async function loadBackups(){
  if(!healer)return;
  try{const params=new URLSearchParams({healer,month,year,backups:'1'});const response=await fetch(`/api/healing-report?${params}`);const data=await response.json();if(!response.ok)throw Error(data.error||'Could not load saved versions.');
   const select=$('backupChoice');select.replaceChildren(new Option('Restore a saved version…',''),...data.backups.map(item=>new Option(`${item.saved_at} · ${item.row_count} row(s)`,String(item.id))));
-  select.classList.toggle('hidden',!data.backups.length);$('restoreBtn').classList.toggle('hidden',!data.backups.length);
+  select.classList.toggle('hidden',!data.backups.length);$('restoreBtn').classList.toggle('hidden',!data.backups.length);syncMonthLock();
  }catch(error){setStatus('importStatus',error.message)}
 }
 $('healerChoice').addEventListener('change',()=>{rows=[];preparedRows=[];summaryRows=[];renderLog();$('summarySection').classList.add('hidden');$('importStatus').textContent='Load records for the selected healer and month/year.';});
-['healerChoice','month','year'].forEach(id=>$(id).addEventListener('change',loadBackups));
+['healerChoice','month','year'].forEach(id=>$(id).addEventListener('change',loadBackups));['month','year'].forEach(id=>$(id).addEventListener('change',syncMonthLock));$('adminPassword').addEventListener('input',syncMonthLock);
 async function restoreSavedVersion(){
  const backupId=$('backupChoice').value;if(!backupId){alert('Choose a saved report version first.');return}
  if(!confirm('Restore this saved version? It will replace the current database rows for this healer and month. The current rows will also be saved as a version.'))return;
  $('restoreBtn').disabled=true;
- try{const response=await fetch('/api/healing-report',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'restore',backupId:Number(backupId)})});const data=await response.json();if(!response.ok)throw Error(data.error||'Could not restore saved report.');await loadDatabaseRows();await loadBackups();setStatus('importStatus',`Saved version restored (${data.count} row(s)).`);}
+ try{const response=await fetch('/api/healing-report',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'restore',backupId:Number(backupId),adminPassword:$('adminPassword').value})});const data=await response.json();if(!response.ok)throw Error(data.error||'Could not restore saved report.');await loadDatabaseRows();await loadBackups();setStatus('importStatus',`Saved version restored (${data.count} row(s)).`);}
  catch(error){alert(error.message)}finally{$('restoreBtn').disabled=false}
 }
 $('restoreBtn').addEventListener('click',restoreSavedVersion);
 loadHealers();
+syncMonthLock();
 function parseDate(v){
  if(v instanceof Date && !isNaN(v)) return `${v.getFullYear()}-${String(v.getMonth()+1).padStart(2,'0')}-${String(v.getDate()).padStart(2,'0')}`;
  if(typeof v==='number' && window.XLSX && XLSX.SSF){const d=XLSX.SSF.parse_date_code(v);if(d)return `${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`}
@@ -162,7 +170,7 @@ function renderLog(){
  if(!rows.length){body.innerHTML='<tr><td colspan="5" class="no-data">Import or add healing data to begin.</td></tr>';return}
  rows.forEach((r,i)=>{
   const tr=document.createElement('tr');
-  tr.innerHTML=`<td><input type="date" aria-label="Date of Healing" value="${esc(r.date)}" data-i="${i}" data-k="date"></td><td><input aria-label="Name of Patient" minlength="3" maxlength="30" required value="${esc(r.name)}" data-i="${i}" data-k="name"></td><td><input type="number" min="1" max="10" step="1" aria-label="Number of Healing" value="${esc(r.count)}" data-i="${i}" data-k="count"></td><td><input type="number" min="1" step="1000" aria-label="Rate per Healing" value="${esc(r.rate)}" data-i="${i}" data-k="rate"></td><td><button class="danger" data-remove="${i}">Delete</button></td>`;
+  const disabled=reportReadOnly()?' disabled':'';tr.innerHTML=`<td><input type="date" aria-label="Date of Healing" value="${esc(r.date)}" data-i="${i}" data-k="date"${disabled}></td><td><input aria-label="Name of Patient" minlength="3" maxlength="30" required value="${esc(r.name)}" data-i="${i}" data-k="name"${disabled}></td><td><input type="number" min="1" max="10" step="1" aria-label="Number of Healing" value="${esc(r.count)}" data-i="${i}" data-k="count"${disabled}></td><td><input type="number" min="1" step="1000" aria-label="Rate per Healing" value="${esc(r.rate)}" data-i="${i}" data-k="rate"${disabled}></td><td><button class="danger" data-remove="${i}"${disabled}>Delete</button></td>`;
   body.appendChild(tr);
  });
  body.querySelectorAll('input').forEach(inp=>{if(inp.dataset.k==='name')inp.addEventListener('input',e=>{if(e.target.value.length>30)e.target.value=e.target.value.slice(0,30)});inp.addEventListener('change',e=>{const i=+e.target.dataset.i,k=e.target.dataset.k;rows[i][k]=k==='count'||k==='rate'?Number(e.target.value):k==='name'?normalizeName(e.target.value):e.target.value;if(k==='name')e.target.value=rows[i].name;});});
@@ -264,7 +272,7 @@ async function makePDF(){
  if(!healer){alert('Please select a healer.');$('healerChoice').focus();return}
  if(!/^\d{4}$/.test($('year').value)){alert('Please enter a valid four-digit year.');$('year').focus();return}
  if(!preparedRows.length||!summaryRows.length){alert('Please prepare the summary first.');return}
- if(preparedRows.some(r=>!r.date||!r.name||!Number.isInteger(Number(r.count))||Number(r.count)<1||Number(r.count)>10||!Number.isInteger(Number(r.rate))||Number(r.rate)<=0)){alert('Database reports require a patient name, healing count from 1 to 10, and a positive whole-number rate on every row.');return}
+ if(preparedRows.some(r=>!r.date||!r.name||!Number.isInteger(Number(r.count))||Number(r.count)<1||Number(r.count)>10||!Number.isInteger(Number(r.rate))||Number(r.rate)<0)){alert('Database reports require a patient name, healing count from 1 to 10, and a non-negative whole-number rate on every row.');return}
  const pdfButtons=[$('pdfBtn'),$('pdfBtnBottom')],buttonLabels=pdfButtons.map(button=>button.textContent);
  pdfButtons.forEach(button=>{button.disabled=true;button.textContent='Preparing PDF…'});
  try {
@@ -349,10 +357,11 @@ function topHeader(first=false){
   doc.setFont(pdfFont,'normal');doc.setFontSize(8);doc.setTextColor(100,91,110);doc.text(`Page ${p} of ${total}`,pageW/2,pageH-9,{align:'center'});
  }
  const filename=`${safeFile(healer)}_${month}_${year}_Summary.pdf`;
- const payload={healer,month:$('month').value,year,rows:preparedRows.map(r=>({date:r.date,name:r.name,count:Number(r.count),rate:Number(r.rate)}))};
- let response=await fetch('/api/healing-report',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});let result=await response.json();
+ const payload={healer,month:$('month').value,year,rows:preparedRows.map(r=>({date:r.date,name:r.name,count:Number(r.count),rate:Number(r.rate)})),adminPassword:$('adminPassword').value};
+ if(reportReadOnly())setStatus('importStatus','Older report printed without changing the database records.');
+ else {let response=await fetch('/api/healing-report',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});let result=await response.json();
  if(response.status===409&&result.requiresConfirmation){if(!confirm(`${result.error}\n\nProceed with this replacement? A backup of the current database report will be kept.`))return;payload.confirmFewerRows=true;response=await fetch('/api/healing-report',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});result=await response.json();}
- if(!response.ok)throw Error(result.error||'Could not replace database records.');
+ if(!response.ok)throw Error(result.error||'Could not replace database records.');}
  doc.save(filename);
  await loadBackups();
  } catch(e) {
