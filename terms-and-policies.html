@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#321239">
+  <link rel="icon" href="images/favicon.ico" type="image/x-icon">
+  <title>Terms &amp; Policies</title>
+  <style>
+    :root{color-scheme:dark;--bg:#321239;--cyan:#009acb;--green:#98cb65;--line:rgba(255,255,255,.15)}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 8% 4%,rgba(0,154,203,.17),transparent 30%),radial-gradient(circle at 92% 88%,rgba(152,203,101,.12),transparent 32%),var(--bg);color:#fff;font-family:Inter,Arial,sans-serif}
+    .shell{width:min(1040px,100%);margin:auto;padding:20px 16px 36px}.toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 14px}.toolbar a,.company-links a,.choice a{color:#fff;text-decoration:none;font-weight:700}.back{border:1px solid var(--line);border-radius:10px;padding:9px 13px;background:rgba(255,255,255,.06)}.heading{margin:0;font-size:14px;color:#98cb65;letter-spacing:.06em;text-align:right}.frame{display:block;width:100%;border:0;border-radius:18px;background:#321239;min-height:75vh}.company-links{border:1px solid var(--line);border-radius:16px;background:rgba(255,255,255,.06);padding:15px 18px;margin-top:16px;text-align:center}.company-links p{margin:0 0 10px;color:rgba(255,255,255,.78);font-size:13px}.company-links nav{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 20px}.company-links a{color:#98cb65}.company-links a:hover,.toolbar a:hover,.choice a:hover{text-decoration:underline}.chooser{max-width:760px;margin:12vh auto 0;text-align:center}.chooser h1{font-size:clamp(28px,5vw,42px);margin:0 0 10px}.chooser p{color:rgba(255,255,255,.8)}.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:24px}.choice a{display:block;height:100%;padding:22px 16px;border:1px solid var(--line);border-radius:16px;background:rgba(255,255,255,.06)}
+    @media(max-width:600px){.shell{padding:12px 10px 24px}.toolbar{align-items:flex-start}.heading{font-size:12px}.frame{min-height:82vh;border-radius:12px}}
+  </style>
+</head>
+<body>
+  <main class="shell" id="app" aria-live="polite"></main>
+  <script src="terms-policy-data.js"></script>
+  <script>
+  (()=>{
+    const companies={
+      trust:{name:'Lightworkers Brahamaputra Trust',key:'trust'},
+      lwks:{name:'M/S Lightworkers Brahamaputra',key:'lwks'},
+      'assam-trust':{name:'MCKS Pranic Healing Trust of Assam',key:'assam-trust'}
+    };
+    const params=new URLSearchParams(location.search),flow=params.get('flow'),app=document.getElementById('app');
+    const safeReturn=()=>{
+      const value=params.get('from');if(!value)return '';
+      try{const target=new URL(value,location.href),page=target.pathname.split('/').pop().toLowerCase();if(target.origin!==location.origin||!page.endsWith('.html')||page==='terms-and-policies.html')return '';return target.href}catch{return ''}
+    };
+    if(!Object.prototype.hasOwnProperty.call(companies,flow)){
+      document.title='Choose a Company | Terms & Policies';
+      app.innerHTML='<section class="chooser"><h1>Choose a company</h1><p>Select the company whose Terms and Conditions you would like to read.</p><div class="choices">'+Object.entries(companies).map(([key,c])=>'<div class="choice"><a href="terms-and-policies.html?flow='+encodeURIComponent(key)+'">'+c.name+'</a></div>').join('')+'</div></section>';
+      return;
+    }
+    const company=companies[flow],back=safeReturn(),others=Object.entries(companies).filter(([key])=>key!==flow);
+    document.title='Terms & Policies | '+company.name;
+    app.innerHTML='<div class="toolbar">'+(back?'<a class="back" href="'+back.replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'">← Go back</a>':'<span></span>')+'<p class="heading">'+company.name+'</p></div><iframe class="frame" title="Terms and policies for '+company.name+'"></iframe><footer class="company-links"><p>View terms for another company</p><nav>'+others.map(([key,c])=>'<a href="terms-and-policies.html?flow='+encodeURIComponent(key)+'">'+c.name+'</a>').join('')+'</nav></footer>';
+    const frame=app.querySelector('iframe');
+    frame.srcdoc=window.TERMS_POLICY_DOCUMENTS[company.key];
+    const resize=()=>{try{frame.style.height=Math.max(frame.contentWindow.document.documentElement.scrollHeight,700)+'px'}catch{}};
+    const syncFragment=()=>{if(!location.hash)return;try{frame.contentWindow.location.hash=location.hash}catch{}};
+    frame.addEventListener('load',()=>{resize();syncFragment();try{frame.contentWindow.addEventListener('resize',resize)}catch{}});
+    window.addEventListener('hashchange',syncFragment);
+    window.addEventListener('resize',resize);
+  })();
+  </script>
+</body>
+</html>
+

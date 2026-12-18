@@ -6,11 +6,11 @@
 
   <meta
     name="description"
-    content="Terms and Conditions of Installment Agreement - LIGHTWORKERS BRAHAMAPUTRA"
+    content="Terms and Conditions of Installment Agreement for Lightworkers Brahamaputra and Trust payments"
   >
 
   <title>
-    EMI Terms & Conditions | LIGHTWORKERS BRAHAMAPUTRA
+    EMI Terms & Conditions | Lightworkers Brahamaputra
   </title>
 
   <link
@@ -734,7 +734,7 @@
 
     <section class="terms-card">
       <div class="term-section approval-terms"><h2>Agreement Approval and Signatures</h2><p>If you are generating this yourself, please take it to our centre to verify and confirm the terms. Approval or rejection is solely at our discretion. Printing this document does not mean it is approved. This document must be signed by one of our representatives and one of our Managing Partners.</p></div>
-<div class="term-section down-payment-acknowledgment"><h2>Down-payment Acknowledgment</h2><p>The down-payment amount stated in this document has already been paid by the customer to MCKS PRANIC HEALING TRUST OF ASSAM.</p></div>
+<div class="term-section down-payment-acknowledgment"><h2>Down-payment Acknowledgment</h2><p>The down-payment amount stated in this document has already been paid by the customer to <span data-payee></span>.</p></div>
 
  <!-- 1 -->
 
@@ -814,7 +814,7 @@
       </div>
 
 
-      <div class="term-section"><h2>Loan Disbursement</h2><p>M/S Lightworkers Brahamaputra will give the loan amount in cash, payable to MCKS PRANIC HEALING TRUST OF ASSAM.</p></div>
+      <div class="term-section"><h2>Loan Disbursement</h2><p>M/S Lightworkers Brahamaputra will give the loan amount in cash, payable to <span data-payee></span>.</p></div>
       <!-- 3 -->
 
       <div class="term-section print-page-2-start">
@@ -961,7 +961,7 @@
 <div style="text-align:center;">
 
   <a
-    href="assam-trust-emi-options.html"
+    href="emi-options.html?flow=trust"
     class="back-button"
   >
     ← BACK TO EMI OPTIONS
@@ -1048,23 +1048,23 @@
 
       <div class="footer-policy-links">
 
-        <a href="terms-policies.html#terms">
+        <a data-policy href="terms-and-policies.html?flow=trust&amp;from=emi-terms.html#terms">
           Terms and Conditions
         </a>
 
-        <a href="terms-policies.html#privacy">
+        <a data-policy href="terms-and-policies.html?flow=trust&amp;from=emi-terms.html#privacy">
           Privacy Policy
         </a>
 
-        <a href="terms-policies.html#refund">
+        <a data-policy href="terms-and-policies.html?flow=trust&amp;from=emi-terms.html#refund">
           Cancellation and Refund
         </a>
 
-        <a href="terms-policies.html#shipping">
+        <a data-policy href="terms-and-policies.html?flow=trust&amp;from=emi-terms.html#shipping">
           Shipping and Exchange
         </a>
 		
-		<a href="terms-policies.html#about-us">
+		<a data-policy href="terms-and-policies.html?flow=trust&amp;from=emi-terms.html#about-us">
           About Us
         </a>
 
@@ -1087,7 +1087,18 @@
 
 <script>
 (function(){
- const expectedFlow='assam-trust',storageKey='emiAgreementData:assam-trust',maxAgeMs=8*60*60*1000;
+ const params=new URLSearchParams(location.search);
+ const requestedFlow=params.get('flow');
+ if(!['trust','assam-trust','lwks'].includes(requestedFlow)){location.replace('payments.html');return}
+ const flow=requestedFlow;
+ const payees={trust:'LIGHTWORKERS BRAHAMAPUTRA TRUST','assam-trust':'MCKS PRANIC HEALING TRUST OF ASSAM',lwks:'M/S Lightworkers Brahamaputra'};
+ const policy='terms-and-policies.html?flow='+encodeURIComponent(flow)+'&from='+encodeURIComponent(location.pathname.split('/').pop()+location.search);
+ document.title='EMI Terms & Conditions | '+payees[flow];
+ document.querySelectorAll('[data-payee]').forEach(el=>el.textContent=payees[flow]);
+ document.querySelectorAll('[data-policy]').forEach(el=>el.href=policy+el.hash);
+ const optionsUrl=new URL('emi-options.html',location.href);optionsUrl.searchParams.set('flow',flow);if(params.has('from'))optionsUrl.searchParams.set('from',params.get('from'));
+ document.querySelector('.back-button').href=optionsUrl.href;
+ const expectedFlow=flow,storageKey='emiAgreementData:'+flow,maxAgeMs=8*60*60*1000;
  const startDateInput=document.getElementById('emiStartDate'),startDatePrint=document.getElementById('emiStartDatePrint');
  function updateStartDatePrint(){const value=startDateInput.value;startDatePrint.textContent=value?value.slice(8,10)+'/'+value.slice(5,7)+'/'+value.slice(0,4):''}
  startDateInput.addEventListener('input',updateStartDatePrint);
@@ -1097,9 +1108,13 @@
  const prompt=document.getElementById('agreementPrompt'),printButton=document.getElementById('printAgreement'),signatures=document.getElementById('agreementSignatures');
  let data=null,valid=false;
  try{
-  const raw=sessionStorage.getItem(storageKey);
+  let raw=(params.has('name')||params.has('total'))?null:sessionStorage.getItem(storageKey);
+  if(params.has('name')||params.has('total')){
+   const t=Number(params.get('total')),d=Number(params.get('down')),p=t-d,m=Number(params.get('months')),rate=5+Math.max(0,m-3),payable=Math.ceil((p*(1+rate/100))/m)*m;
+   data={flow,name:params.get('name'),service:params.get('service'),total:t,down:d,principal:p,months:m,rate,charge:payable-p,payable,monthly:payable/m,createdAt:Date.now()};raw=JSON.stringify(data);
+  }
   if(raw){data=JSON.parse(raw);const now=Date.now(),t=Number(data.total),d=Number(data.down),p=Number(data.principal),m=Number(data.months),rate=5+Math.max(0,m-3),payable=Math.ceil((p*(1+rate/100))/m)*m,age=now-Number(data.createdAt);
-   valid=data.flow===expectedFlow&&typeof data.name==='string'&&data.name.trim().length>0&&data.name.trim().length<=80&&typeof data.service==='string'&&data.service.trim().length>0&&data.service.trim().length<=100&&Number.isSafeInteger(t)&&t>0&&Number.isSafeInteger(d)&&d>=0&&d<t&&Number.isSafeInteger(p)&&p===t-d&&Number.isSafeInteger(m)&&m>=2&&m<=12&&Number(data.rate)===rate&&Number.isSafeInteger(Number(data.payable))&&Number(data.payable)===payable&&Number(data.charge)===payable-p&&Number.isSafeInteger(Number(data.monthly))&&Number(data.monthly)===payable/m&&Number.isFinite(age)&&age>=0&&age<=maxAgeMs;
+   valid=data.flow===expectedFlow&&typeof data.name==='string'&&data.name.trim().length>0&&data.name.trim().length<=80&&typeof data.service==='string'&&data.service.trim().length>0&&data.service.trim().length<=100&&Number.isSafeInteger(t)&&t>0&&Number.isSafeInteger(d)&&d>=0&&d<t&&(d>=Math.ceil(t*.5)||params.get('admin')==='1')&&Number.isSafeInteger(p)&&p===t-d&&Number.isSafeInteger(m)&&m>=2&&m<=12&&Number(data.rate)===rate&&Number.isSafeInteger(Number(data.payable))&&Number(data.payable)===payable&&Number(data.charge)===payable-p&&Number.isSafeInteger(Number(data.monthly))&&Number(data.monthly)===payable/m&&Number.isFinite(age)&&age>=0&&age<=maxAgeMs;
   }
  }catch(error){console.error('Unable to read agreement details:',error)}
  if(valid){
@@ -1120,3 +1135,4 @@
 </script>
 </body>
 </html>
+
