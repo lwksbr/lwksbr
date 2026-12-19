@@ -12,15 +12,44 @@ https://organisers.worldpranichealing.com/ and, when you press **Start**, does:
 
 Progress is shown in the log box. **Stop** halts it at any time.
 
-## Install (Microsoft Edge or Chrome, one time)
+## Install (Microsoft Edge, one time)
 
-1. Install the **Tampermonkey** extension (Edge Add-ons or Chrome Web Store).
-2. Edge/Chrome: open `edge://extensions` (or `chrome://extensions`), turn on **Developer mode**,
-   then open Tampermonkey's **Details** and turn on **Allow user scripts** if that switch is shown.
-3. Open the raw file `wph-batch-scheduler.user.js` from this repository (GitHub → file → **Raw**);
-   Tampermonkey offers to install it → **Install**.
-   (Or: Tampermonkey → Create a new script → paste the whole file → Save.)
-4. Open the Organiser Portal. The form appears bottom-right; click its title bar to minimise.
+Installing Tampermonkey alone does nothing; the form only appears after the script is added to it.
+This repository is private, so there is no one-click install link: copy and paste the script once.
+
+### Step 1: Install Tampermonkey
+Add the **Tampermonkey** extension from Edge Add-ons (or the Chrome Web Store).
+
+### Step 2: Copy the script
+1. Open github.com and go to the **lwksbr** repository.
+2. Switch the branch drop-down (top left, says "main") to the branch that has this folder
+   (**claude/laughing-bardeen-wt2whg** until it is merged into main).
+3. Open the folder **batch-automation**, then the file **wph-batch-scheduler.user.js**.
+4. Click the **Copy raw file** button (two overlapping squares, top right of the file).
+
+### Step 3: Paste it into Tampermonkey
+1. In Edge, click the puzzle-piece icon in the toolbar, then **Tampermonkey**, then **Create a new script…**
+2. A code editor opens with some sample text. Select all of it (**Ctrl+A**) and delete it.
+3. Paste (**Ctrl+V**) and save (**Ctrl+S**).
+
+### Step 4: Allow user scripts (Edge needs this once)
+1. Type `edge://extensions` in the address bar and press Enter.
+2. Turn on **Developer mode** (switch on the left side).
+3. Click **Details** under Tampermonkey. If you see **Allow user scripts**, turn it on.
+
+### Step 5: See the form
+Open or refresh https://organisers.worldpranichealing.com/. A purple box titled
+**⚡ Batch Scheduler** appears in the **bottom-right corner**. That is the form.
+Pick the From date, check the course, and press **▶ Start**. Click the box's title bar to minimise it.
+
+### If the form does not show
+- Click the Tampermonkey icon while on the portal. It should list
+  **WPHF Batch Scheduler (Instructor)** with its switch on.
+- If the script is not listed, the paste or save in Step 3 did not take: repeat it.
+- If it is listed but the box still does not appear, recheck Step 4 and refresh the portal.
+
+### Updating the script later
+Open the script in Tampermonkey's Dashboard, select all, paste the new version, and save.
 
 ## Notes
 
