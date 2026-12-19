@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WPHF Batch Scheduler (Instructor)
 // @namespace    lwksbr.batch-automation
-// @version      1.1.3
+// @version      1.2.0
 // @description  Adds a form to the Organiser Portal and schedules an instructor batch step by step: login, create batch, venue, registration end times, control switches.
 // @match        https://organisers.worldpranichealing.com/*
 // @run-at       document-idle
@@ -66,6 +66,9 @@
       from, to,
       offlineEnd: portalDateTime(to, '11:59 PM'),
       onlineEnd: portalDateTime(addDays(to, -1), '11:59 PM'),
+      feeDayStart: portalDateTime(to, '12:00 AM'),          // fee row 2 / 4
+      feeDayEnd: portalDateTime(to, '11:59 PM'),
+      feeEarlyEnd: portalDateTime(addDays(to, -1), '11:59 PM'), // fee row 1 / 3
     };
   }
 
@@ -311,6 +314,95 @@
     log('Page fields: ' + items.join(' | ') + (W.jQuery ? ' | jQuery ✓' : ' | no jQuery'));
   }
 
+  /** Set a "20 Dec 2026 04:39 AM" style box (bootstrap-datetimepicker or plain text). */
+  async function setDateTimeBox(inp, val, label, closeOn) {
+    inp.scrollIntoView({ block: 'center' });
+    const $ = W.jQuery;
+    if ($) {
+      try { const p = $(inp).data('DateTimePicker'); if (p) p.date(val); } catch (_) { /* fall through */ }
+    }
+    if (inp.value !== val) {
+      inp.removeAttribute('readonly');
+      await typeText(inp, val);
+      fire(inp, 'change');
+    }
+    blur(inp);
+    realClick(closeOn || document.body); // close the calendar popup (no Escape: it would close a dialog)
+    await sleep(400);
+    if (inp.value !== val) {             // some pickers rewrite on blur: set once more
+      setInputValue(inp, val);
+      blur(inp);
+      await sleep(300);
+    }
+    if (inp.value !== val) throw new Error(`${label}: could not set “${val}” (shows “${inp.value}”).`);
+  }
+
+  /** Input under a label, searching only inside `root` (e.g. the Update Fee dialog). */
+  function inputIn(root, labelText) {
+    const t = norm(labelText);
+    const lab = [...root.querySelectorAll('label, div, span, p, strong, b, h5, h6')].find((el) => visible(el) && norm(el.innerText) === t);
+    let box = lab;
+    for (let i = 0; i < 4 && box && box !== root; i++) {
+      box = box.parentElement;
+      const inputs = [...box.querySelectorAll('input:not([type=hidden])')].filter(visible);
+      if (inputs.length === 1) return inputs[0];
+      if (inputs.length > 1) return inputs.find((x) => lab.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING);
+    }
+    return null;
+  }
+
+  /** Fee rows grouped by table: [[fresher1, fresher2], [reviewer1, reviewer2]]. */
+  function feeTables() {
+    const tables = [...document.querySelectorAll('table')].filter((t) => visible(t) && !t.closest('#' + PANEL_ID) &&
+      /fees amount/i.test(t.innerText));
+    return tables.map((t) => [...t.querySelectorAll('tbody tr, tr')]
+      .filter((tr, i, all) => all.indexOf(tr) === i && visible(tr) && tr.querySelector('button, a.btn, a') &&
+        /\d{4}/.test(tr.innerText) && !tr.querySelector('th')));
+  }
+
+  function editButtonIn(row) {
+    const btns = [...row.querySelectorAll('button, a.btn, a')].filter(visible);
+    const isDelete = (b) => /danger|delete|remove|trash/i.test(b.className + ' ' + b.innerHTML + ' ' + (b.title || ''));
+    return btns.find((b) => !isDelete(b) && /edit|pencil|info|primary/i.test(b.className + ' ' + b.innerHTML + ' ' + (b.title || ''))) ||
+      btns.find((b) => !isDelete(b));
+  }
+
+  /** Open a fee row's edit dialog, set dates, click Update Slab. */
+  async function editFeeRow(tableIdx, rowIdx, name, start, end) {
+    const tables = feeTables();
+    const row = tables[tableIdx] && tables[tableIdx][rowIdx];
+    if (!row) { log(`Fees: ${name} row not found, skipped.`); return; }
+    const btn = editButtonIn(row);
+    if (!btn) throw new Error(`Fees: edit (pen) button not found for ${name}.`);
+    row.scrollIntoView({ block: 'center' });
+    await sleep(500);
+    btn.click();
+    const modal = await waitFor(() => [...document.querySelectorAll('.modal, [role=dialog], .modal-dialog')]
+      .find((m) => visible(m) && /update fee|update slab/i.test(m.innerText)), 'Update Fee box', 10000);
+    await sleep(700);
+    const title = modal.querySelector('.modal-title, .modal-header, h4, h3') || modal;
+    if (start) {
+      const si = await waitFor(() => inputIn(modal, 'Start Date'), 'Start Date in Update Fee box', 5000);
+      await setDateTimeBox(si, start, `${name} start`, title);
+    }
+    const ei = await waitFor(() => inputIn(modal, 'End Date'), 'End Date in Update Fee box', 5000);
+    await setDateTimeBox(ei, end, `${name} end`, title);
+    await sleep(400);
+    const upd = [...modal.querySelectorAll('button, input[type=submit], a.btn')].find((b) => visible(b) && /update slab/i.test(b.innerText || b.value));
+    if (!upd) throw new Error('Fees: “Update Slab” button not found.');
+    realClick(upd);
+    // Wait for the dialog to close; if it stays open, report its error text.
+    const closed = await waitFor(() => !visible(modal) || !document.contains(modal), 'Update Fee box to close', 8000).catch(() => false);
+    acceptPopup();
+    if (!closed) {
+      const err = [...modal.querySelectorAll('.alert, .text-danger, .error, .help-block, .invalid-feedback')].filter(visible)
+        .map((e) => e.innerText.trim()).filter(Boolean).join(' / ');
+      throw new Error(`Fees: ${name} was not saved${err ? ': ' + err : ' (Update Fee box stayed open)'}.`);
+    }
+    log(`Fees: ${name} → ${start ? start + ' – ' : 'end '}${end} ✓`);
+    await sleep(1500 + Math.round(Math.random() * 500)); // let the table refresh
+  }
+
   /* ------------------------------------------------------------------ *
    * Steps
    * ------------------------------------------------------------------ */
@@ -520,26 +612,33 @@
     (await waitFor(() => findClickable('Registration', 'a'), 'Registration tab')).click();
     const offline = await waitFor(() => inputByLabel('Offline Registration End DateTime'), 'Offline Registration End field');
     const online = await waitFor(() => inputByLabel('Online Registration End DateTime'), 'Online Registration End field');
-    for (const [inp, val] of [[offline, d.offlineEnd], [online, d.onlineEnd]]) {
-      inp.scrollIntoView({ block: 'center' });
-      const $ = W.jQuery;
-      let done = false;
-      if ($) {
-        try {
-          const p = $(inp).data('DateTimePicker'); // bootstrap-datetimepicker
-          if (p) { p.date(val); done = true; }
-        } catch (_) { /* fall through */ }
-      }
-      if (!done || inp.value !== val) setInputValue(inp, val);
-      blur(inp);
-      await sleep(400);
-    }
+    await setDateTimeBox(offline, d.offlineEnd, 'Offline Registration End');
+    await setDateTimeBox(online, d.onlineEnd, 'Online Registration End');
     document.body.click();
     log(`Offline end: ${d.offlineEnd} · Online end: ${d.onlineEnd}`);
     await sleep(500);
     if (!clickVisibleButton('Update')) throw new Error('Update button (Registration) not found');
     log('Registration updated.');
     await sleep(2000);
+
+    // ---------------- Fees: rows 2 and 4 first (the To day), then rows 1 and 3 (end the day before)
+    log('Opening Fees…');
+    const feesTab = findClickable('Fees', 'a') || findClickable('Accounting', 'a');
+    if (feesTab) feesTab.click();
+    await sleep(1200);
+    if (!/\/fees/i.test(location.hash) && /edit\//i.test(location.hash)) {
+      location.hash = location.hash.replace(/edit\/[^/?]+/, 'edit/fees');
+    }
+    await waitFor(() => feeTables().some((t) => t.length), 'Fees tables (Fresher / Reviewer)', 15000);
+    await sleep(800);
+    const names = ['Fresher', 'Reviewer'];
+    for (let t = 0; t < feeTables().length; t++) {
+      await editFeeRow(t, 1, `${names[t] || 'Table ' + (t + 1)} row 2`, d.feeDayStart, d.feeDayEnd);
+    }
+    for (let t = 0; t < feeTables().length; t++) {
+      await editFeeRow(t, 0, `${names[t] || 'Table ' + (t + 1)} row 1`, null, d.feeEarlyEnd);
+    }
+    log('Fees updated.');
 
     // ---------------- Control: all switches on
     log('Opening Control tab…');

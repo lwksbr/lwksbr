@@ -9,7 +9,10 @@ https://organisers.worldpranichealing.com/ and, when you press **Start**, does:
 4. Edit Batch Details → Contact Details: scrolls to Search Venue, waits a random 2–3 s, types the venue
    (default **Advika Tower**) slowly, picks the first suggestion, waits 1 s, Update.
 5. Registration: Offline Registration End = To date 11:59 PM, Online Registration End = (To − 1) 11:59 PM → Update.
-6. Control: turns every switch on.
+6. Fees (Accounting): with the pen (edit) button and **Update Slab**, edits row 2 of Fresher and of
+   Reviewer first (Start = To date 12:00 AM, End = To date 11:59 PM), then row 1 of each
+   (End = To date − 1, 11:59 PM; Start unchanged).
+7. Control: turns every switch on.
 
 Progress is shown in the log box. **Stop** halts it at any time.
 
