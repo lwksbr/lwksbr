@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WPHF Batch Scheduler (Instructor)
 // @namespace    lwksbr.batch-automation
-// @version      1.2.0
+// @version      1.2.1
 // @description  Adds a form to the Organiser Portal and schedules an instructor batch step by step: login, create batch, venue, registration end times, control switches.
 // @match        https://organisers.worldpranichealing.com/*
 // @run-at       document-idle
@@ -314,27 +314,52 @@
     log('Page fields: ' + items.join(' | ') + (W.jQuery ? ' | jQuery ✓' : ' | no jQuery'));
   }
 
-  /** Set a "20 Dec 2026 04:39 AM" style box (bootstrap-datetimepicker or plain text). */
+  /** The open bootstrap-material-datetimepicker popup (green header, calendar / clock, Cancel / OK). */
+  const openPicker = () => [...document.querySelectorAll('.dtp')].find((el) => visible(el) && el.querySelector('.dtp-btn-ok'));
+
+  /**
+   * Set a "20 Dec 2026 04:39 AM" style box.
+   * The portal's picker only saves on OK, so: put the target value in the box, open the picker
+   * (it reads the box), then press OK through date → hour → minute.
+   */
   async function setDateTimeBox(inp, val, label, closeOn) {
     inp.scrollIntoView({ block: 'center' });
+    await sleep(300);
+    const same = () => norm(inp.value) === norm(val);
+
+    // 1) Material picker route
+    if (document.activeElement === inp) inp.blur();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(inp, val);
+    inp.focus();
+    fire(inp, 'focus');
     const $ = W.jQuery;
-    if ($) {
-      try { const p = $(inp).data('DateTimePicker'); if (p) p.date(val); } catch (_) { /* fall through */ }
+    let dtp = await waitFor(openPicker, 'date picker', 1500).catch(() => null);
+    if (!dtp && $) { try { $(inp).trigger('focus').trigger('click'); } catch (_) { /* ignore */ } dtp = await waitFor(openPicker, 'date picker', 1500).catch(() => null); }
+    if (dtp) {
+      for (let i = 0; i < 5 && openPicker(); i++) {
+        const ok = openPicker().querySelector('.dtp-btn-ok');
+        await sleep(350 + Math.round(Math.random() * 250));
+        realClick(ok);
+        await sleep(350);
+      }
+      if (openPicker()) { const c = openPicker().querySelector('.dtp-btn-cancel, .dtp-close a'); if (c) realClick(c); }
+      inp.blur();
+      await sleep(300);
+    } else {
+      // 2) Any other picker / plain text box
+      if ($) { try { const p = $(inp).data('DateTimePicker'); if (p) p.date(val); } catch (_) { /* ignore */ } }
+      if (!same()) { inp.removeAttribute('readonly'); await typeText(inp, val); fire(inp, 'change'); }
+      blur(inp);
+      realClick(closeOn || document.body); // no Escape: it would close the dialog
+      await sleep(400);
     }
-    if (inp.value !== val) {
-      inp.removeAttribute('readonly');
-      await typeText(inp, val);
-      fire(inp, 'change');
-    }
-    blur(inp);
-    realClick(closeOn || document.body); // close the calendar popup (no Escape: it would close a dialog)
-    await sleep(400);
-    if (inp.value !== val) {             // some pickers rewrite on blur: set once more
+    if (!same()) {                       // last resort
       setInputValue(inp, val);
       blur(inp);
       await sleep(300);
     }
-    if (inp.value !== val) throw new Error(`${label}: could not set “${val}” (shows “${inp.value}”).`);
+    if (!same()) throw new Error(`${label}: could not set “${val}” (shows “${inp.value}”).`);
+    log(`${label}: ${inp.value} ✓${dtp ? ' (picker OK)' : ''}`);
   }
 
   /** Input under a label, searching only inside `root` (e.g. the Update Fee dialog). */
