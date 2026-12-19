@@ -53,7 +53,8 @@ export async function onRequestPost({ request, env }) {
     const { results: oldRows } = await env.HEALING_DB.prepare("SELECT submitted_at, submitted_by, healer_name, healing_date, patient_name, healing_count, rate_per_healing FROM healing_entries WHERE healer_name = ? COLLATE NOCASE AND healing_date >= ? AND healing_date < date(?, '+1 month') ORDER BY healing_date, id").bind(healer, start, start).all();
     if (rows.length < oldRows.length && body.confirmFewerRows !== true) return json({ error: `This report has ${rows.length} row(s), but the database currently has ${oldRows.length}. Confirm the replacement after checking the report.`, requiresConfirmation: true, existingCount: oldRows.length, replacementCount: rows.length }, 409);
     const statements = [];
-    const backupCreated = oldRows.length > 0 && !sameReport(oldRows, valid);
+    const backupCreated = oldRows.length > 0 && !sameReport(oldRows, valid) &&
+      !(await hasExistingVersion(env.HEALING_DB, healer, month, year, oldRows));
     if (backupCreated) {
       const savedAt = backupLabel();
       statements.push(env.HEALING_DB.prepare("INSERT INTO healing_report_backups (healer_name, report_month, report_year, saved_at, saved_by, row_count, records_json) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(healer, month, year, savedAt, submittedBy, oldRows.length, JSON.stringify(oldRows)));
@@ -79,7 +80,8 @@ async function restoreBackup(db, body, submittedBy) {
     const { results: currentRows } = await db.prepare("SELECT submitted_at, submitted_by, healer_name, healing_date, patient_name, healing_count, rate_per_healing FROM healing_entries WHERE healer_name = ? COLLATE NOCASE AND healing_date >= ? AND healing_date < date(?, '+1 month') ORDER BY healing_date, id").bind(backup.healer_name, start, start).all();
     const now = new Date().toISOString();
     const statements = [];
-    if (currentRows.length > 0 && !sameReport(currentRows, records)) {
+    if (currentRows.length > 0 && !sameReport(currentRows, records) &&
+        !(await hasExistingVersion(db, backup.healer_name, backup.report_month, backup.report_year, currentRows))) {
       statements.push(db.prepare("INSERT INTO healing_report_backups (healer_name, report_month, report_year, saved_at, saved_by, row_count, records_json) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(backup.healer_name, backup.report_month, backup.report_year, backupLabel(), submittedBy, currentRows.length, JSON.stringify(currentRows)));
     }
     statements.push(db.prepare("DELETE FROM healing_entries WHERE healer_name = ? COLLATE NOCASE AND healing_date >= ? AND healing_date < date(?, '+1 month')").bind(backup.healer_name, start, start));
@@ -109,6 +111,16 @@ function sameReport(left, right) {
   const a = left.map(fields).sort(compareRows);
   const b = right.map(fields).sort(compareRows);
   return a.length === b.length && a.every((row, i) => row.every((value, j) => value === b[i][j]));
+}
+
+async function hasExistingVersion(db, healer, month, year, rows) {
+  const { results } = await db.prepare(
+    "SELECT records_json FROM healing_report_backups WHERE healer_name = ? COLLATE NOCASE AND report_month = ? AND report_year = ?"
+  ).bind(healer, month, year).all();
+  return results.some((version) => {
+    try { return sameReport(rows, JSON.parse(version.records_json)); }
+    catch { return false; }
+  });
 }
 
 function compareRows(a, b) {

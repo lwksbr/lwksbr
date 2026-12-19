@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS healing_entries (
   healing_date TEXT NOT NULL,
   patient_name TEXT NOT NULL,
   healing_count INTEGER NOT NULL CHECK (healing_count BETWEEN 1 AND 10),
-  rate_per_healing INTEGER NOT NULL CHECK (rate_per_healing > 0),
+  rate_per_healing INTEGER NOT NULL CHECK (rate_per_healing >= 0),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

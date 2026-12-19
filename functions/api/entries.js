@@ -34,7 +34,8 @@ export async function onRequestPost({ request, env }) {
       "INSERT INTO healing_entries (submitted_at, submitted_by, healer_name, healing_date, patient_name, healing_count, rate_per_healing) VALUES (?, ?, ?, ?, ?, ?, ?)"
     ).bind(timestamp, submittedBy, healer, date, patient, count, rate).run();
     return json({ ok: true, id: result.meta.last_row_id, timestamp });
-  } catch {
+  } catch (error) {
+    console.error("Could not save healing entry.", error);
     return json({ error: "Could not save the entry." }, 500);
   }
 }
