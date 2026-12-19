@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WPHF Batch Scheduler (Instructor)
 // @namespace    lwksbr.batch-automation
-// @version      1.1.2
+// @version      1.1.3
 // @description  Adds a form to the Organiser Portal and schedules an instructor batch step by step: login, create batch, venue, registration end times, control switches.
 // @match        https://organisers.worldpranichealing.com/*
 // @run-at       document-idle
@@ -433,32 +433,83 @@
     const venue = await waitFor(() => inputByLabel('Search Venue') ||
       [...document.querySelectorAll('input')].find((i) => visible(i) && /venue|location|search/i.test(i.placeholder || i.name || i.id || '')),
     'Search Venue field');
-    venue.scrollIntoView({ block: 'center' });
-    await sleep(500);
-    log('Typing venue “' + s.venue + '”…');
+    // Scroll down to the venue box, then pause 2–3 s (random) like a person would.
+    venue.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const pause = 2000 + Math.round(Math.random() * 1000);
+    log(`Waiting ${(pause / 1000).toFixed(1)} s, then typing venue “${s.venue}” slowly…`);
+    await sleep(pause);
+
+    const want = norm(s.venue);
+    // Suggestion rows: Google's .pac-item, or any list row under the box that starts with the venue text.
+    const suggestions = () => {
+      const pac = [...document.querySelectorAll('.pac-container .pac-item')].filter(visible);
+      if (pac.length) return pac;
+      const top = venue.getBoundingClientRect().bottom - 2;
+      return [...document.querySelectorAll('li, a, [role=option], .dropdown-item, div, span')]
+        .filter((el) => el !== venue && !el.contains(venue) && visible(el) &&
+          el.getBoundingClientRect().top >= top && el.getBoundingClientRect().top < top + 400 &&
+          norm(el.innerText).startsWith(want) && el.querySelectorAll('li, div').length < 3)
+        .sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top);
+    };
+    // "Selected Venue" panel gets the address once a suggestion is chosen.
+    const venueChosen = () => {
+      const lab = [...document.querySelectorAll('label, div, span, td, th')].find((el) => visible(el) && norm(el.innerText) === 'selected venue');
+      let box = lab && lab.parentElement;
+      for (let i = 0; i < 3 && box && !norm(box.innerText).replace('selected venue', '').trim(); i++) box = box.parentElement;
+      return !!box && norm(box.innerText).replace('selected venue', '').includes(want.split(' ')[0]);
+    };
+
+    const typeSlowly = async (text) => {
+      venue.focus();
+      for (const ch of text) {
+        venue.dispatchEvent(new KeyboardEvent('keydown', { key: ch, bubbles: true }));
+        let ok = false;
+        try { ok = document.execCommand('insertText', false, ch); } catch (_) { ok = false; }
+        if (!ok) {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(venue, venue.value + ch);
+          venue.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        venue.dispatchEvent(new KeyboardEvent('keyup', { key: ch, bubbles: true }));
+        await sleep(150 + Math.round(Math.random() * 200));
+      }
+    };
+
     venue.focus();
-    setInputValue(venue, '');
-    // Type character by character so the Google autocomplete reacts.
-    for (const ch of s.venue) {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(venue, venue.value + ch);
-      venue.dispatchEvent(new KeyboardEvent('keydown', { key: ch, bubbles: true }));
-      venue.dispatchEvent(new Event('input', { bubbles: true }));
-      venue.dispatchEvent(new KeyboardEvent('keyup', { key: ch, bubbles: true }));
-      await sleep(60);
+    venue.select && venue.select();
+    try { document.execCommand('delete'); } catch (_) { /* ignore */ }
+    if (venue.value) setInputValue(venue, '');
+    await typeSlowly(s.venue);
+
+    // Wait for the list; if it does not appear, retype the last letter to wake it up (up to 3 times).
+    let list = [];
+    for (let attempt = 0; attempt < 4 && !list.length; attempt++) {
+      list = await waitFor(() => { const l = suggestions(); return l.length ? l : null; }, 'venue suggestions', 6000).catch(() => []);
+      if (!list.length && attempt < 3) {
+        log('No suggestions yet, retyping the last letter…');
+        venue.focus();
+        venue.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', keyCode: 8, bubbles: true }));
+        try { document.execCommand('delete'); } catch (_) { /* ignore */ }
+        if (norm(venue.value) === want) setInputValue(venue, s.venue.slice(0, -1));
+        await sleep(400);
+        await typeSlowly(s.venue.slice(-1));
+      }
     }
-    const first = await waitFor(() => [...document.querySelectorAll('.pac-container .pac-item')].find(visible), 'venue suggestions', 15000);
-    log('Selecting first suggestion: ' + first.innerText.replace(/\s+/g, ' ').trim());
-    const key = (k, code) => venue.dispatchEvent(new KeyboardEvent('keydown', { key: k, keyCode: code, which: code, bubbles: true }));
-    key('ArrowDown', 40);
-    await sleep(200);
-    key('Enter', 13);
-    await sleep(700);
-    // Fallback: click the suggestion if the keyboard route did not pick it.
-    if ([...document.querySelectorAll('.pac-container')].some(visible)) {
-      first.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-      first.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-      first.click();
+    if (!list.length) throw new Error('No venue suggestions appeared after typing “' + s.venue + '”.');
+    const first = list[0];
+    log('Selecting first suggestion: ' + first.innerText.replace(/\s+/g, ' ').trim().slice(0, 80));
+    await sleep(400 + Math.round(Math.random() * 400));
+
+    // Google's list picks with ArrowDown + Enter; other lists with a click.
+    venue.focus();
+    key(venue, 'ArrowDown', 40);
+    await sleep(250);
+    key(venue, 'Enter', 13);
+    await sleep(1200);
+    if (!venueChosen()) {
+      const again = suggestions()[0] || first;
+      if (document.contains(again)) { realClick(again); await sleep(1200); }
     }
+    log(venueChosen() ? 'Venue selected ✓' : 'Venue picked (could not confirm the Selected Venue box; check it).');
     await sleep(1000); // "click update after a gap of one second"
     if (!clickVisibleButton('Update')) throw new Error('Update button (Contact Details) not found');
     log('Contact details updated.');
@@ -661,9 +712,13 @@
       if (st.toDate && st.toDate < st.fromDate) { alert('To date is before From date.'); return; }
       saveSettings(st);
       GM_setValue(K_LOG, []);
-      setJob({ step: 'start', settings: st, started: Date.now() });
+      // On a batch page already? Carry on with that batch instead of creating a new one.
+      const onEdit = /\/batching/i.test(location.pathname);
+      const onBatch = /\/batch\/\d+/i.test(location.pathname);
+      const step = onEdit ? 'editing' : onBatch ? 'submitted' : 'start';
+      setJob({ step, settings: st, started: Date.now() });
       setStatus('Running');
-      log('Started.');
+      log(step === 'start' ? 'Started.' : 'Started: continuing with the batch open on this page.');
       resume();
     };
     $id('wph-stop').onclick = () => { setJob(null); setStatus('Stopped'); log('Stopped by you.'); };

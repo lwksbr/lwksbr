@@ -6,7 +6,8 @@ https://organisers.worldpranichealing.com/ and, when you press **Start**, does:
 1. Logs in (if on the login page) using the browser's saved login, or the optional login in the form.
 2. Create Batch → Schedule batch as a Instructor.
 3. Fills From date, To date (From + 1 unless you change it), Course, India / Assam / Guwahati, Town = Guwahati → Submit.
-4. Edit Batch Details → Contact Details: types the venue (default **Advika Tower**), picks the first Google suggestion, waits 1 s, Update.
+4. Edit Batch Details → Contact Details: scrolls to Search Venue, waits a random 2–3 s, types the venue
+   (default **Advika Tower**) slowly, picks the first suggestion, waits 1 s, Update.
 5. Registration: Offline Registration End = To date 11:59 PM, Online Registration End = (To − 1) 11:59 PM → Update.
 6. Control: turns every switch on.
 
@@ -55,6 +56,8 @@ The panel title shows the running version (for example **v1.1.2**). If it still 
 number, the new copy was not saved: open the script again and check the `@version` line at the top.
 
 ### If a step fails
+If it stopped on the batch's page or its Edit page, fix that step by hand if needed and press **Start**
+again there: it carries on with that same batch instead of creating a new one.
 The log says which step failed and lists the page's fields ("Page fields: …"). Take a screenshot
 of the log, finish that step by hand, and send the screenshot so the script can be adjusted.
 
