@@ -1110,10 +1110,10 @@
  try{
   let raw=(params.has('name')||params.has('total'))?null:sessionStorage.getItem(storageKey);
   if(params.has('name')||params.has('total')){
-   const t=Number(params.get('total')),d=Number(params.get('down')),p=t-d,m=Number(params.get('months')),rate=5+Math.max(0,m-3),payable=Math.ceil((p*(1+rate/100))/m)*m;
+   const t=Number(params.get('total')),d=Number(params.get('down')),p=t-d,m=Number(params.get('months')),rate=5+Math.max(0,m-3),payable=Math.ceil(p*(100+rate)/(100*m))*m;
    data={flow,name:params.get('name'),service:params.get('service'),total:t,down:d,principal:p,months:m,rate,charge:payable-p,payable,monthly:payable/m,createdAt:Date.now()};raw=JSON.stringify(data);
   }
-  if(raw){data=JSON.parse(raw);const now=Date.now(),t=Number(data.total),d=Number(data.down),p=Number(data.principal),m=Number(data.months),rate=5+Math.max(0,m-3),payable=Math.ceil((p*(1+rate/100))/m)*m,age=now-Number(data.createdAt);
+  if(raw){data=JSON.parse(raw);const now=Date.now(),t=Number(data.total),d=Number(data.down),p=Number(data.principal),m=Number(data.months),rate=5+Math.max(0,m-3),payable=Math.ceil(p*(100+rate)/(100*m))*m,age=now-Number(data.createdAt);
    valid=data.flow===expectedFlow&&typeof data.name==='string'&&data.name.trim().length>0&&data.name.trim().length<=80&&typeof data.service==='string'&&data.service.trim().length>0&&data.service.trim().length<=100&&Number.isSafeInteger(t)&&t>0&&Number.isSafeInteger(d)&&d>=0&&d<t&&(d>=Math.ceil(t*.5)||params.get('admin')==='1')&&Number.isSafeInteger(p)&&p===t-d&&Number.isSafeInteger(m)&&m>=2&&m<=12&&Number(data.rate)===rate&&Number.isSafeInteger(Number(data.payable))&&Number(data.payable)===payable&&Number(data.charge)===payable-p&&Number.isSafeInteger(Number(data.monthly))&&Number(data.monthly)===payable/m&&Number.isFinite(age)&&age>=0&&age<=maxAgeMs;
   }
  }catch(error){console.error('Unable to read agreement details:',error)}

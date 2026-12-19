@@ -67,3 +67,17 @@ test('EMI terms without a valid flow return to the payment chooser', () => {
     assert.equal(destination, 'payments.html');
   }
 });
+
+test('EMI totals use exact integer arithmetic so customers are not overcharged', () => {
+  const termsHtml = fs.readFileSync(path.join(__dirname, '..', 'emi-terms.html'), 'utf8');
+  const paymentScript = fs.readFileSync(path.join(__dirname, '..', 'payment-page.js'), 'utf8');
+  // 100 * 1.05 is 105.00000000000001 in floating point, which used to push
+  // payables such as ₹900 over 6 months up to the next multiple of 6.
+  assert.doesNotMatch(termsHtml + paymentScript, /1\+rate\/100/);
+  const payable = (p, m) => { const rate = 5 + Math.max(0, m - 3); return Math.ceil(p * (100 + rate) / (100 * m)) * m; };
+  assert.ok(paymentScript.includes('Math.ceil(p*(100+rate)/(100*m))*m'));
+  assert.ok(termsHtml.includes('Math.ceil(p*(100+rate)/(100*m))*m'));
+  assert.equal(payable(900, 6), 972);
+  assert.equal(payable(450, 6), 486);
+  assert.equal(payable(1000, 3), 1050);
+});

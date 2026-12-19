@@ -117,17 +117,20 @@ function cleanNumeric(v){
  return Number(String(v??'').replace(/^[¹²³⁴⁵⁶⁷⁸⁹⁰]+/,'').replace(/[₹,$,\s]/g,'').replace(/,/g,'').trim())||0;
 }
 function setStatus(id,msg){$(id).textContent=msg}
+// Keep this in step with functions/api/entries.js so names loaded from the
+// database are saved back unchanged: letters in any script, spaces,
+// apostrophes, hyphens and dots, proper-cased, up to 120 characters.
 function normalizeName(value){
   return String(value ?? '')
-    .replace(/[^a-zA-Z\s]/g, '')
+    .replace(/[^\p{L}\p{M}\s'’.-]/gu, '')
     .replace(/\s+/g, ' ')
     .trim()
-    .toLowerCase()
-    .replace(/\b[a-z]/g, letter => letter.toUpperCase())
-    .slice(0, 30);
+    .toLocaleLowerCase('en-US')
+    .replace(/(^|[\s'-])\p{L}/gu, part => part.toLocaleUpperCase('en-US'))
+    .slice(0, 120);
 }
 
-function validName(value){const n=String(value??'').trim();return n.length>=3&&n.length<=30}
+function validName(value){const n=String(value??'').trim();return n.length>=3&&n.length<=120}
 async function loadHealers(){
  try{const response=await fetch('/api/healing-report');const data=await response.json();if(!response.ok)throw Error(data.error||'Could not load healers.');
   $('healerChoice').replaceChildren(new Option('Select healer',''),...data.healers.map(name=>new Option(name,name)));
@@ -167,10 +170,10 @@ function renderLog(){
  if(!rows.length){body.innerHTML='<tr><td colspan="5" class="no-data">Import or add healing data to begin.</td></tr>';return}
  rows.forEach((r,i)=>{
   const tr=document.createElement('tr');
-  const disabled=reportReadOnly()?' disabled':'';tr.innerHTML=`<td><input type="date" aria-label="Date of Healing" value="${esc(r.date)}" data-i="${i}" data-k="date"${disabled}></td><td><input aria-label="Name of Patient" minlength="3" maxlength="30" required value="${esc(r.name)}" data-i="${i}" data-k="name"${disabled}></td><td><input type="number" min="1" max="10" step="1" aria-label="Number of Healing" value="${esc(r.count)}" data-i="${i}" data-k="count"${disabled}></td><td><input type="number" min="1" step="1000" aria-label="Rate per Healing" value="${esc(r.rate)}" data-i="${i}" data-k="rate"${disabled}></td><td><button class="danger" data-remove="${i}"${disabled}>Delete</button></td>`;
+  const disabled=reportReadOnly()?' disabled':'';tr.innerHTML=`<td><input type="date" aria-label="Date of Healing" value="${esc(r.date)}" data-i="${i}" data-k="date"${disabled}></td><td><input aria-label="Name of Patient" minlength="3" maxlength="120" required value="${esc(r.name)}" data-i="${i}" data-k="name"${disabled}></td><td><input type="number" min="1" max="10" step="1" aria-label="Number of Healing" value="${esc(r.count)}" data-i="${i}" data-k="count"${disabled}></td><td><input type="number" min="1" step="1000" aria-label="Rate per Healing" value="${esc(r.rate)}" data-i="${i}" data-k="rate"${disabled}></td><td><button class="danger" data-remove="${i}"${disabled}>Delete</button></td>`;
   body.appendChild(tr);
  });
- body.querySelectorAll('input').forEach(inp=>{if(inp.dataset.k==='name')inp.addEventListener('input',e=>{if(e.target.value.length>30)e.target.value=e.target.value.slice(0,30)});inp.addEventListener('change',e=>{const i=+e.target.dataset.i,k=e.target.dataset.k;rows[i][k]=k==='count'||k==='rate'?Number(e.target.value):k==='name'?normalizeName(e.target.value):e.target.value;if(k==='name')e.target.value=rows[i].name;});});
+ body.querySelectorAll('input').forEach(inp=>{if(inp.dataset.k==='name')inp.addEventListener('input',e=>{if(e.target.value.length>120)e.target.value=e.target.value.slice(0,120)});inp.addEventListener('change',e=>{const i=+e.target.dataset.i,k=e.target.dataset.k;rows[i][k]=k==='count'||k==='rate'?Number(e.target.value):k==='name'?normalizeName(e.target.value):e.target.value;if(k==='name')e.target.value=rows[i].name;});});
  body.querySelectorAll('[data-remove]').forEach(b=>b.addEventListener('click',()=>{if(!window.confirm('Delete this healing row?'))return;rows.splice(+b.dataset.remove,1);renderLog()}));
 }
 function esc(s){return String(s??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
@@ -215,7 +218,7 @@ function processData(){
  renderLog();
  const year=+$('year').value,month=+$('month').value;
  const invalidNames=rows.filter(r=>!validName(r.name));
- if(invalidNames.length){setStatus('logStatus','Patient names must contain 3–30 characters. Please correct the patient names before preparing the summary.');return;}
+ if(invalidNames.length){setStatus('logStatus','Patient names must contain 3–120 characters. Please correct the patient names before preparing the summary.');return;}
  const valid=rows.filter(r=>r.date&&validName(r.name)&&Number.isFinite(+r.count)&&+r.count>=0&&Number.isFinite(+r.rate)&&+r.rate>=0);
  const inMonth=valid.filter(r=>{const d=parseDate(r.date);return d&&+d.slice(0,4)===year&&+d.slice(5,7)===month});
  const discarded=rows.length-inMonth.length;
