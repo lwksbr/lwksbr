@@ -138,7 +138,7 @@ async function loadBackups(){
  const healer=$('healerChoice').value,month=$('month').value,year=$('year').value;
  if(!healer)return;
  try{const params=new URLSearchParams({healer,month,year,backups:'1'});const response=await fetch(`/api/healing-report?${params}`);const data=await response.json();if(!response.ok)throw Error(data.error||'Could not load saved versions.');
-  const select=$('backupChoice');select.replaceChildren(new Option('Restore a saved version…',''),...data.backups.map(item=>new Option(`${item.saved_at} · ${item.row_count} row(s)`,String(item.id))));
+  const select=$('backupChoice');select.replaceChildren(new Option('Restore a saved version…',''),...data.backups.map(item=>new Option(item.saved_at,String(item.id))));
   select.classList.toggle('hidden',!data.backups.length);$('restoreBtn').classList.toggle('hidden',!data.backups.length);syncMonthLock();
  }catch(error){setStatus('importStatus',error.message)}
 }

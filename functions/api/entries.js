@@ -8,8 +8,8 @@ export async function onRequestPost({ request, env }) {
   let body;
   try { body = await request.json(); } catch { return json({ error: "Invalid JSON." }, 400); }
 
-  const healer = clean(body.healer, 80);
-  const patient = clean(body.patient, 120);
+  const healer = toProperCase(clean(body.healer, 80));
+  const patient = toProperCase(clean(body.patient, 120));
   const date = String(body.healingDate ?? "");
   const count = Number(body.count);
   const rate = Number(body.rate);
@@ -40,6 +40,9 @@ export async function onRequestPost({ request, env }) {
 }
 
 function clean(value, max) { return typeof value === "string" ? value.trim().replace(/\s+/g, " ").slice(0, max) : ""; }
+function toProperCase(value) {
+  return value.toLocaleLowerCase("en-US").replace(/(^|[\s'-])\p{L}/gu, (part) => part.toLocaleUpperCase("en-US"));
+}
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 }
