@@ -1,0 +1,519 @@
+// ==UserScript==
+// @name         WPHF Batch Scheduler (Instructor)
+// @namespace    lwksbr.batch-automation
+// @version      1.0.0
+// @description  Adds a form to the Organiser Portal and schedules an instructor batch step by step: login, create batch, venue, registration end times, control switches.
+// @match        https://organisers.worldpranichealing.com/*
+// @run-at       document-idle
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_deleteValue
+// @grant        unsafeWindow
+// ==/UserScript==
+
+(function () {
+  'use strict';
+
+  /* ------------------------------------------------------------------ *
+   * Settings / state (kept inside Tampermonkey, not in the site's storage)
+   * ------------------------------------------------------------------ */
+  const DEFAULTS = {
+    fromDate: '',            // yyyy-mm-dd, empty = today
+    toDate: '',              // yyyy-mm-dd, empty = from + 1
+    course: 'Basic Pranic Healing',
+    country: 'India',
+    state: 'Assam',
+    city: 'Guwahati',
+    town: 'Guwahati',
+    venue: 'Advika Tower',
+    email: '',               // optional: only used if the browser did not autofill
+    password: '',
+  };
+  const COURSES = [
+    'Basic Pranic Healing', 'Advanced Pranic Healing', 'Pranic Psychotherapy',
+    'Pranic Crystal Healing', 'Arhatic Yoga Preparatory', 'Kriyashakti',
+    'Spiritual Essence of Man', 'Achieving Oneness with the Higher Soul',
+  ];
+
+  const K_SETTINGS = 'wph_settings';
+  const K_JOB = 'wph_job';
+  const K_LOG = 'wph_log';
+
+  const getSettings = () => Object.assign({}, DEFAULTS, GM_getValue(K_SETTINGS, {}));
+  const saveSettings = (s) => GM_setValue(K_SETTINGS, s);
+  const getJob = () => GM_getValue(K_JOB, null);
+  const setJob = (j) => (j ? GM_setValue(K_JOB, j) : GM_deleteValue(K_JOB));
+
+  const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  /* ------------------------------------------------------------------ *
+   * Date helpers
+   * ------------------------------------------------------------------ */
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const pad = (n) => String(n).padStart(2, '0');
+  const parseISO = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const toISO = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+  const ddmmyyyy = (d) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+  const portalDateTime = (d, time) => `${pad(d.getDate())} ${MONTHS[d.getMonth()]} ${d.getFullYear()} ${time}`;
+
+  function resolveDates(s) {
+    const from = s.fromDate ? parseISO(s.fromDate) : new Date(new Date().setHours(0, 0, 0, 0));
+    const to = s.toDate ? parseISO(s.toDate) : addDays(from, 1);
+    return {
+      from, to,
+      offlineEnd: portalDateTime(to, '11:59 PM'),
+      onlineEnd: portalDateTime(addDays(to, -1), '11:59 PM'),
+    };
+  }
+
+  /* ------------------------------------------------------------------ *
+   * DOM helpers
+   * ------------------------------------------------------------------ */
+  const PANEL_ID = 'wph-panel';
+  const visible = (el) => !!el && !el.closest('#' + PANEL_ID) &&
+    !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length) &&
+    getComputedStyle(el).visibility !== 'hidden';
+  const norm = (t) => (t || '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+  async function waitFor(fn, what, timeout = 20000, every = 250) {
+    const end = Date.now() + timeout;
+    while (Date.now() < end) {
+      if (!getJob()) throw new Error('stopped');
+      try { const r = fn(); if (r) return r; } catch (_) { /* keep waiting */ }
+      await sleep(every);
+    }
+    throw new Error('Timed out waiting for: ' + what);
+  }
+
+  /** Visible clickable element whose text contains `text` (case-insensitive). */
+  function findClickable(text, selector = 'a, button, [role="button"], input[type="submit"], .btn, li, div, span') {
+    const t = norm(text);
+    const els = [...document.querySelectorAll(selector)].filter(visible);
+    // Prefer the smallest (most specific) element that matches.
+    const hits = els.filter((el) => norm(el.innerText || el.value).includes(t));
+    hits.sort((a, b) => (a.innerText || '').length - (b.innerText || '').length);
+    return hits[0] || null;
+  }
+
+  function fire(el, ...types) {
+    for (const type of types) el.dispatchEvent(new Event(type, { bubbles: true }));
+  }
+
+  /** Set an input's value so that jQuery, AngularJS, React and Vue all notice. */
+  function setInputValue(el, value) {
+    el.focus();
+    const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value);
+    fire(el, 'input', 'change');
+    const $ = W.jQuery;
+    if ($) { try { $(el).trigger('input').trigger('change'); } catch (_) { /* ignore */ } }
+  }
+
+  function blur(el) { fire(el, 'blur'); el.blur && el.blur(); }
+
+  /** Choose an option in a <select> (also works when it is wrapped by select2/chosen). */
+  function setSelectByText(sel, text) {
+    const t = norm(text);
+    const opt = [...sel.options].find((o) => norm(o.text) === t) ||
+                [...sel.options].find((o) => norm(o.text).includes(t));
+    if (!opt) return false;
+    sel.value = opt.value;
+    opt.selected = true;
+    fire(sel, 'input', 'change');
+    const $ = W.jQuery;
+    if ($) { try { $(sel).val(opt.value).trigger('change'); } catch (_) { /* ignore */ } }
+    return true;
+  }
+
+  const hasOption = (sel, text) => [...sel.options].some((o) => norm(o.text) === norm(text));
+
+  /** Find the input that belongs to a label text such as "Offline Registration End DateTime". */
+  function inputByLabel(labelText) {
+    const t = norm(labelText);
+    const labels = [...document.querySelectorAll('label, th, td, div, span, p, h5, h6, strong, b')]
+      .filter((el) => visible(el) && norm(el.innerText) === t);
+    for (const lab of labels) {
+      if (lab.htmlFor) { const f = document.getElementById(lab.htmlFor); if (f) return f; }
+      let box = lab;
+      for (let i = 0; i < 4 && box; i++) {
+        box = box.parentElement;
+        if (!box) break;
+        const inputs = [...box.querySelectorAll('input:not([type=hidden]), textarea')].filter(visible);
+        if (inputs.length === 1) return inputs[0];
+        if (inputs.length > 1) {
+          const after = inputs.find((inp) => lab.compareDocumentPosition(inp) & Node.DOCUMENT_POSITION_FOLLOWING);
+          if (after) return after;
+        }
+      }
+    }
+    return null;
+  }
+
+  /** If a confirmation popup (SweetAlert / bootstrap modal) shows up, accept it. */
+  function acceptPopup() {
+    const btn = [...document.querySelectorAll('.swal2-confirm, .swal-button--confirm, .sweet-alert button.confirm, .modal.show .btn-primary, .modal.in .btn-primary')]
+      .find(visible);
+    if (btn) { btn.click(); return true; }
+    return false;
+  }
+
+  function clickVisibleButton(text) {
+    const btn = [...document.querySelectorAll('button, input[type=submit], a.btn')]
+      .filter(visible).find((b) => norm(b.innerText || b.value) === norm(text));
+    if (!btn) return false;
+    btn.click();
+    return true;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Steps
+   * ------------------------------------------------------------------ */
+  async function stepLogin(s) {
+    log('Logging in…');
+    const email = await waitFor(() => [...document.querySelectorAll('input[type=email], input[name*=email i], input[type=text]')].find(visible), 'email field');
+    const pass = await waitFor(() => [...document.querySelectorAll('input[type=password]')].find(visible), 'password field');
+    await sleep(800); // give the browser's autofill a moment
+    if (!email.value && s.email) setInputValue(email, s.email);
+    if (!pass.value && s.password) setInputValue(pass, s.password);
+    const btn = await waitFor(() => findClickable('Login to Dashboard', 'button, input[type=submit], a'), 'Login button');
+    btn.click();
+    log('Login clicked. If the page stays on Login, click into the password box once (browsers hide saved passwords until you interact), or enter them in “Login (optional)”.');
+  }
+
+  async function stepOpenCreateBatch() {
+    log('Clicking “Create Batch”…');
+    const link = findClickable('Create Batch', 'a');
+    if (link) link.click(); else location.href = '/prescheduleBatch';
+  }
+
+  async function stepChooseInstructor() {
+    log('Clicking “Schedule batch as a Instructor”…');
+    const card = await waitFor(() => {
+      const hits = [...document.querySelectorAll('a, div')].filter((el) => visible(el) &&
+        /schedule\s+batch\s+as\s+a?n?\s*instructor/i.test(el.innerText || ''));
+      hits.sort((a, b) => a.innerText.length - b.innerText.length);
+      return hits.find((h) => h.tagName === 'A') || hits.find((h) => h.closest('a')) || hits[0];
+    }, 'Instructor card', 10000).catch(() => null);
+    if (card) (card.closest('a') || card).click(); else location.href = '/scheduleInstructorBatch';
+  }
+
+  async function stepScheduleForm(s) {
+    const d = resolveDates(s);
+    log(`Filling schedule form: ${ddmmyyyy(d.from)} → ${ddmmyyyy(d.to)}, ${s.course}`);
+
+    // --- Dates: the two visible dd/mm/yyyy inputs (From, To)
+    const dateInputs = await waitFor(() => {
+      const list = [...document.querySelectorAll('input')].filter((i) => visible(i) && /^\d{2}\/\d{2}\/\d{4}$/.test(i.value));
+      return list.length >= 2 ? list : null;
+    }, 'date inputs');
+    const $ = W.jQuery;
+    for (const [inp, date] of [[dateInputs[0], d.from], [dateInputs[1], d.to]]) {
+      let done = false;
+      if ($) {
+        try {
+          const dp = $(inp).data('datepicker');
+          if (dp && typeof $(inp).datepicker === 'function') { $(inp).datepicker('setDate', date); done = true; }
+        } catch (_) { /* fall through */ }
+      }
+      if (!done || inp.value !== ddmmyyyy(date)) setInputValue(inp, ddmmyyyy(date));
+      blur(inp);
+      await sleep(300);
+    }
+    document.body.click(); // close any open calendar popup
+
+    // --- Course
+    const course = await waitFor(() => [...document.querySelectorAll('select')].find((x) =>
+      [...x.options].some((o) => /pranic|arhatic|kriyashakti/i.test(o.text))), 'course dropdown');
+    if (!setSelectByText(course, s.course)) throw new Error('Course not found in list: ' + s.course);
+    await sleep(500);
+
+    // --- Place: country → state → city (each list may load after the previous change)
+    const country = await waitFor(() => [...document.querySelectorAll('select')].find((x) => hasOption(x, s.country)), 'country dropdown');
+    setSelectByText(country, s.country);
+    await sleep(800);
+    const state = await waitFor(() => [...document.querySelectorAll('select')].find((x) => x !== country && hasOption(x, s.state)), 'state dropdown');
+    setSelectByText(state, s.state);
+    await sleep(800);
+    const city = await waitFor(() => [...document.querySelectorAll('select')].find((x) => x !== country && x !== state && hasOption(x, s.city)), 'city list (' + s.city + ')');
+    setSelectByText(city, s.city);
+    await sleep(500);
+
+    // --- Town
+    const town = await waitFor(() => [...document.querySelectorAll('input')].find((i) => visible(i) && /town/i.test(i.placeholder || i.name || '')), 'Town field');
+    setInputValue(town, s.town);
+    blur(town);
+    await sleep(500);
+
+    log('Submitting…');
+    if (!clickVisibleButton('Submit')) throw new Error('Submit button not found');
+    await sleep(1500);
+    acceptPopup();
+  }
+
+  async function stepOpenEdit() {
+    log('Batch created. Clicking “Edit Batch Details”…');
+    const btn = await waitFor(() => findClickable('Edit Batch Details', 'a, button'), 'Edit Batch Details button');
+    btn.click();
+  }
+
+  async function stepEditBatch(s) {
+    const d = resolveDates(s);
+
+    // ---------------- Contact details → venue
+    await waitFor(() => findClickable('Contact Details', 'a, li, button'), 'Contact Details tab');
+    const contactTab = findClickable('Contact Details', 'a');
+    if (contactTab && !/contact_details/.test(location.hash)) { contactTab.click(); await sleep(800); }
+
+    const venue = await waitFor(() => inputByLabel('Search Venue') ||
+      [...document.querySelectorAll('input')].find((i) => visible(i) && /venue|location|search/i.test(i.placeholder || i.name || i.id || '')),
+    'Search Venue field');
+    venue.scrollIntoView({ block: 'center' });
+    await sleep(500);
+    log('Typing venue “' + s.venue + '”…');
+    venue.focus();
+    setInputValue(venue, '');
+    // Type character by character so the Google autocomplete reacts.
+    for (const ch of s.venue) {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(venue, venue.value + ch);
+      venue.dispatchEvent(new KeyboardEvent('keydown', { key: ch, bubbles: true }));
+      venue.dispatchEvent(new Event('input', { bubbles: true }));
+      venue.dispatchEvent(new KeyboardEvent('keyup', { key: ch, bubbles: true }));
+      await sleep(60);
+    }
+    const first = await waitFor(() => [...document.querySelectorAll('.pac-container .pac-item')].find(visible), 'venue suggestions', 15000);
+    log('Selecting first suggestion: ' + first.innerText.replace(/\s+/g, ' ').trim());
+    const key = (k, code) => venue.dispatchEvent(new KeyboardEvent('keydown', { key: k, keyCode: code, which: code, bubbles: true }));
+    key('ArrowDown', 40);
+    await sleep(200);
+    key('Enter', 13);
+    await sleep(700);
+    // Fallback: click the suggestion if the keyboard route did not pick it.
+    if ([...document.querySelectorAll('.pac-container')].some(visible)) {
+      first.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      first.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      first.click();
+    }
+    await sleep(1000); // "click update after a gap of one second"
+    if (!clickVisibleButton('Update')) throw new Error('Update button (Contact Details) not found');
+    log('Contact details updated.');
+    await sleep(2000);
+
+    // ---------------- Registration
+    log('Opening Registration tab…');
+    (await waitFor(() => findClickable('Registration', 'a'), 'Registration tab')).click();
+    const offline = await waitFor(() => inputByLabel('Offline Registration End DateTime'), 'Offline Registration End field');
+    const online = await waitFor(() => inputByLabel('Online Registration End DateTime'), 'Online Registration End field');
+    for (const [inp, val] of [[offline, d.offlineEnd], [online, d.onlineEnd]]) {
+      inp.scrollIntoView({ block: 'center' });
+      const $ = W.jQuery;
+      let done = false;
+      if ($) {
+        try {
+          const p = $(inp).data('DateTimePicker'); // bootstrap-datetimepicker
+          if (p) { p.date(val); done = true; }
+        } catch (_) { /* fall through */ }
+      }
+      if (!done || inp.value !== val) setInputValue(inp, val);
+      blur(inp);
+      await sleep(400);
+    }
+    document.body.click();
+    log(`Offline end: ${d.offlineEnd} · Online end: ${d.onlineEnd}`);
+    await sleep(500);
+    if (!clickVisibleButton('Update')) throw new Error('Update button (Registration) not found');
+    log('Registration updated.');
+    await sleep(2000);
+
+    // ---------------- Control: all switches on
+    log('Opening Control tab…');
+    (await waitFor(() => findClickable('Control', 'a'), 'Control tab')).click();
+    await waitFor(() => findClickable('Show In Schedule', 'label, div, span, p, h5, h6, strong'), 'Control switches');
+    await sleep(800);
+    const panel = findClickable('Control Details', 'div, h3, h4, h5')?.closest('.panel, .card, .tab-pane, .box') || document;
+    const boxes = [...panel.querySelectorAll('input[type=checkbox]')].filter((c) => !c.closest('#' + PANEL_ID) &&
+      (visible(c) || visible(c.parentElement)));
+    let switched = 0;
+    for (const cb of boxes) {
+      if (cb.checked) continue;
+      const target = visible(cb) ? cb : (cb.closest('label') || cb.parentElement);
+      target.click();
+      await sleep(600);
+      if (!cb.checked) { cb.checked = true; fire(cb, 'change'); }
+      switched++;
+      acceptPopup();
+      await sleep(600);
+    }
+    log(`Control: ${boxes.length} switch(es) found, ${switched} turned on.`);
+    if (clickVisibleButton('Update')) { log('Control updated.'); await sleep(1500); }
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Runner: works out the next step from the page we are on
+   * ------------------------------------------------------------------ */
+  let running = false;
+
+  async function resume() {
+    const job = getJob();
+    if (!job || running) return;
+    running = true;
+    const s = job.settings;
+    const path = location.pathname;
+    try {
+      const loginBox = [...document.querySelectorAll('input[type=password]')].some(visible);
+      if (/\/login/i.test(path) || loginBox) {
+        await stepLogin(s);
+      } else if (/\/scheduleInstructorBatch/i.test(path)) {
+        if (job.step === 'submitted') { log('Waiting for the new batch page…'); }
+        else { setJob({ ...job, step: 'submitted' }); await stepScheduleForm(s); }
+      } else if (/\/prescheduleBatch/i.test(path)) {
+        await stepChooseInstructor();
+      } else if (/\/batch\/\d+/i.test(path) && job.step === 'submitted') {
+        setJob({ ...job, step: 'editing', batchId: path.match(/\d+/)[0] });
+        await stepOpenEdit();
+      } else if (/\/batching/i.test(path) && job.step === 'editing') {
+        await stepEditBatch(s);
+        setJob(null);
+        log('✅ All done for batch ' + (job.batchId || '') + '.');
+        setStatus('Done');
+      } else if (job.step === 'start') {
+        await stepOpenCreateBatch();
+      } else {
+        log('Waiting… (step: ' + job.step + ')');
+      }
+    } catch (e) {
+      if (e.message !== 'stopped') {
+        log('❌ ' + e.message);
+        log('Stopped. Finish this step by hand, or fix the form and press Start again.');
+        setJob(null);
+        setStatus('Error');
+      }
+    } finally {
+      running = false;
+    }
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Panel (the "form")
+   * ------------------------------------------------------------------ */
+  function log(msg) {
+    const lines = GM_getValue(K_LOG, []);
+    const t = new Date().toLocaleTimeString();
+    lines.push(`[${t}] ${msg}`);
+    GM_setValue(K_LOG, lines.slice(-60));
+    renderLog();
+    console.log('[WPH Batch]', msg);
+  }
+  function renderLog() {
+    const box = document.getElementById('wph-log');
+    if (box) { box.textContent = GM_getValue(K_LOG, []).join('\n'); box.scrollTop = box.scrollHeight; }
+  }
+  function setStatus(t) { const el = document.getElementById('wph-status'); if (el) el.textContent = t; }
+
+  function buildPanel() {
+    if (document.getElementById(PANEL_ID)) return;
+    const s = getSettings();
+    const today = toISO(new Date());
+    const wrap = document.createElement('div');
+    wrap.id = PANEL_ID;
+    wrap.innerHTML = `
+<style>
+#${PANEL_ID}{position:fixed;right:16px;bottom:16px;z-index:2147483647;width:330px;font:13px/1.4 system-ui,Segoe UI,Arial,sans-serif;color:#222;background:#fff;border:1px solid #c9b6c9;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.25)}
+#${PANEL_ID} header{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:#4a1f3d;color:#fff;border-radius:10px 10px 0 0;cursor:pointer}
+#${PANEL_ID} header b{font-size:14px}
+#${PANEL_ID} .body{padding:10px 12px;max-height:70vh;overflow:auto}
+#${PANEL_ID}.min .body{display:none}
+#${PANEL_ID} label{display:block;margin:6px 0 2px;font-weight:600;font-size:12px;color:#4a1f3d}
+#${PANEL_ID} input,#${PANEL_ID} select{width:100%;box-sizing:border-box;padding:5px 7px;border:1px solid #ccc;border-radius:6px;font:inherit}
+#${PANEL_ID} .row{display:flex;gap:6px}#${PANEL_ID} .row>div{flex:1}
+#${PANEL_ID} .hint{font-size:11px;color:#777}
+#${PANEL_ID} details{margin-top:8px}#${PANEL_ID} summary{cursor:pointer;color:#4a1f3d;font-weight:600}
+#${PANEL_ID} .btns{display:flex;gap:6px;margin-top:10px}
+#${PANEL_ID} button{flex:1;padding:7px;border:0;border-radius:6px;font:inherit;font-weight:600;cursor:pointer}
+#${PANEL_ID} .go{background:#2a9d8f;color:#fff}#${PANEL_ID} .stop{background:#e76f51;color:#fff}#${PANEL_ID} .clr{background:#eee;flex:0 0 60px}
+#wph-log{margin-top:8px;height:120px;overflow:auto;white-space:pre-wrap;background:#f7f3f7;border-radius:6px;padding:6px;font:11px/1.35 Consolas,monospace}
+</style>
+<header id="wph-head"><b>⚡ Batch Scheduler</b><span id="wph-status">${getJob() ? 'Running' : 'Ready'}</span></header>
+<div class="body">
+  <div class="row">
+    <div><label>From date</label><input id="wph-from" type="date" value="${s.fromDate || today}"></div>
+    <div><label>To date</label><input id="wph-to" type="date" value="${s.toDate || ''}"></div>
+  </div>
+  <div class="hint" id="wph-datehint"></div>
+  <label>Course</label>
+  <input id="wph-course" list="wph-courses" value="${s.course}">
+  <datalist id="wph-courses">${COURSES.map((c) => `<option value="${c}">`).join('')}</datalist>
+  <label>Venue search</label><input id="wph-venue" value="${s.venue}">
+  <details><summary>Place</summary>
+    <div class="row"><div><label>Country</label><input id="wph-country" value="${s.country}"></div>
+    <div><label>State</label><input id="wph-state" value="${s.state}"></div></div>
+    <div class="row"><div><label>City</label><input id="wph-city" value="${s.city}"></div>
+    <div><label>Town</label><input id="wph-town" value="${s.town}"></div></div>
+  </details>
+  <details><summary>Login (optional)</summary>
+    <div class="hint">Only needed if the browser's saved login is not picked up. Stored inside Tampermonkey on this computer.</div>
+    <label>Email</label><input id="wph-email" type="email" value="${s.email}">
+    <label>Password</label><input id="wph-pass" type="password" value="${s.password}">
+  </details>
+  <div class="btns">
+    <button class="go" id="wph-go">▶ Start</button>
+    <button class="stop" id="wph-stop">■ Stop</button>
+    <button class="clr" id="wph-clr" title="Clear log">Clear</button>
+  </div>
+  <div id="wph-log"></div>
+</div>`;
+    document.body.appendChild(wrap);
+
+    const $id = (i) => document.getElementById(i);
+    if (GM_getValue('wph_min', false) && !getJob()) wrap.classList.add('min');
+    $id('wph-head').onclick = () => { wrap.classList.toggle('min'); GM_setValue('wph_min', wrap.classList.contains('min')); };
+
+    const read = () => ({
+      fromDate: $id('wph-from').value, toDate: $id('wph-to').value,
+      course: $id('wph-course').value.trim(), venue: $id('wph-venue').value.trim(),
+      country: $id('wph-country').value.trim(), state: $id('wph-state').value.trim(),
+      city: $id('wph-city').value.trim(), town: $id('wph-town').value.trim(),
+      email: $id('wph-email').value.trim(), password: $id('wph-pass').value,
+    });
+    const hint = () => {
+      const d = resolveDates(read());
+      $id('wph-datehint').textContent = `To = ${ddmmyyyy(d.to)} · Offline end ${d.offlineEnd} · Online end ${d.onlineEnd}`;
+    };
+    // Keep "To" = From + 1 unless the user changed To by hand.
+    $id('wph-from').addEventListener('change', () => {
+      if (!$id('wph-to').dataset.manual && $id('wph-from').value) {
+        $id('wph-to').value = toISO(addDays(parseISO($id('wph-from').value), 1));
+      }
+      hint();
+    });
+    $id('wph-to').addEventListener('change', () => { $id('wph-to').dataset.manual = '1'; hint(); });
+    if (!$id('wph-to').value && $id('wph-from').value) $id('wph-to').value = toISO(addDays(parseISO($id('wph-from').value), 1));
+    hint();
+
+    $id('wph-go').onclick = () => {
+      const st = read();
+      if (!st.fromDate) { alert('Please choose a From date.'); return; }
+      if (st.toDate && st.toDate < st.fromDate) { alert('To date is before From date.'); return; }
+      saveSettings(st);
+      GM_setValue(K_LOG, []);
+      setJob({ step: 'start', settings: st, started: Date.now() });
+      setStatus('Running');
+      log('Started.');
+      resume();
+    };
+    $id('wph-stop').onclick = () => { setJob(null); setStatus('Stopped'); log('Stopped by you.'); };
+    $id('wph-clr').onclick = () => { GM_setValue(K_LOG, []); renderLog(); };
+    renderLog();
+  }
+
+  buildPanel();
+  resume();
+  // The edit page uses #/hash routes, and some pages swap content without reloading.
+  window.addEventListener('hashchange', () => setTimeout(resume, 600));
+  let lastPath = location.pathname;
+  setInterval(() => {
+    if (!document.getElementById(PANEL_ID)) buildPanel();
+    if (location.pathname !== lastPath) { lastPath = location.pathname; setTimeout(resume, 800); }
+  }, 1000);
+})();
