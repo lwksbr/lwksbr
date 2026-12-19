@@ -8,6 +8,31 @@ Create a Cloudflare Access self-hosted application for the Pages hostname, cover
 
 The Pages Functions below require the Access identity header `Cf-Access-Authenticated-User-Email`. Requests without that header are rejected, so enable Access for the endpoints as well as the HTML page. Keep Preview deployments restricted too, or disable them for this project.
 
+### Add another email address
+
+1. Sign in to the Cloudflare dashboard and select the account that owns this site.
+2. Open **Zero Trust → Access controls → Applications** (some dashboard versions show **Access → Applications**).
+3. Open the self-hosted application protecting this Pages hostname.
+4. Open its **Policies** tab and edit the existing **Allow** policy. If there is no suitable policy, choose **Add a policy**, name it (for example, `Healing team`), and set **Action** to **Allow**.
+5. Under **Include**, choose **Emails**, then add each permitted full email address as a separate value. Keep any existing permitted addresses when adding new ones.
+6. Save the policy/application changes. If the dashboard presents a separate **Save** or **Deploy** button, select it too.
+7. Test by opening the protected URL in a private browser window and signing in with one of the newly allowed addresses. Also verify that an address not in the policy is denied.
+
+Use individual addresses for a small team. For a larger or changing team, use a managed identity-provider group where available, then maintain membership in that group. Do not use a broad email-domain match unless every account in that domain should have access.
+
+### Protect additional pages
+
+Access applications match hostnames and URL path patterns. To protect more pages on this same site:
+
+1. In **Zero Trust → Access controls → Applications**, open the self-hosted application for the Pages hostname.
+2. Edit its **Application domain** or **Public hostname** entry. Keep the hostname unchanged and add the desired path in the **Path** field, such as `/healing-input.html`.
+3. For this healing tool, ensure the protected paths include `/healing-input.html` and `/api/*`. The API path is required because the page sends its data requests there.
+4. Add each other private page as another hostname/path entry in this same application, or create a separate self-hosted application for it. Existing healing pages include `/healing-pdf.html` and `/healing_log_pdf_generator.html`; use the exact path when only one page should be private. The report page also calls `/api/healing-report`, so include `/api/*` in the protected paths.
+5. Keep the Allow policy attached to every protected path/application. Save the changes.
+6. Test each page while signed out, with an allowed account, and with an unapproved account. Confirm both the page and its API requests are protected.
+
+If the intent is to restrict the entire website, use the site hostname with path `/*` (or leave the path blank if the dashboard treats that as the whole hostname). This also gates public pages on that hostname, so use individual paths when only selected pages should require sign-in. Pages deployments may use separate Preview hostnames; protect those hostnames too or turn off Preview deployments.
+
 ## 2. Create and initialize the database
 
 In Cloudflare Dashboard, open **Workers & Pages → D1 SQL Database → Create database**. Name it, for example, `healing-log`. Open its **Console**, paste the contents of `schema.sql`, and run it.
