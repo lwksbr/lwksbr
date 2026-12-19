@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WPHF Batch Scheduler (Instructor)
 // @namespace    lwksbr.batch-automation
-// @version      1.0.0
+// @version      1.1.0
 // @description  Adds a form to the Organiser Portal and schedules an instructor batch step by step: login, create batch, venue, registration end times, control switches.
 // @match        https://organisers.worldpranichealing.com/*
 // @run-at       document-idle
@@ -160,11 +160,153 @@
   }
 
   function clickVisibleButton(text) {
-    const btn = [...document.querySelectorAll('button, input[type=submit], a.btn')]
+    const btn = [...document.querySelectorAll('button, input[type=submit], input[type=button], a.btn')]
       .filter(visible).find((b) => norm(b.innerText || b.value) === norm(text));
     if (!btn) return false;
     btn.click();
     return true;
+  }
+
+  /** Any visible element whose own text is exactly `text` (button, link, div…); smallest wins. */
+  function findExact(text) {
+    const t = norm(text);
+    const hits = [...document.querySelectorAll('button, input[type=submit], input[type=button], a, div, span')]
+      .filter((el) => visible(el) && norm(el.innerText || el.value) === t);
+    const rank = (el) => (/^(BUTTON|INPUT)$/.test(el.tagName) ? 0 : el.tagName === 'A' ? 1 : 2);
+    hits.sort((x, y) => rank(x) - rank(y) || x.querySelectorAll('*').length - y.querySelectorAll('*').length);
+    return hits[0] || null;
+  }
+
+  /** Mouse-like click: some widgets (select2, chosen) react to mousedown/mouseup, not click. */
+  function realClick(el) {
+    for (const type of ['mousedown', 'mouseup', 'click']) {
+      el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window, button: 0 }));
+    }
+  }
+
+  function key(el, k, code) {
+    for (const type of ['keydown', 'keyup']) {
+      el.dispatchEvent(new KeyboardEvent(type, { key: k, code: k, keyCode: code, which: code, bubbles: true }));
+    }
+  }
+
+  /** Type text into a focused box the way a keyboard does (fires real input events). */
+  async function typeText(el, text) {
+    el.focus();
+    if (el.select) el.select();
+    let ok = false;
+    try { ok = document.execCommand('insertText', false, text); } catch (_) { ok = false; }
+    if (!ok || el.value !== text) setInputValue(el, text);
+    // Some search boxes only listen to key events.
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: text.slice(-1), bubbles: true }));
+    el.dispatchEvent(new KeyboardEvent('keyup', { key: text.slice(-1), bubbles: true }));
+    fire(el, 'input');
+    await sleep(150);
+  }
+
+  /* ---- Dropdowns: native <select> or a searchable widget (select2 / chosen / bootstrap-select) ---- */
+  const WIDGET = '.select2-container, .select2, .chosen-container, .bootstrap-select, .ss-main, .choices';
+
+  function widgetFor(sel) {
+    if (visible(sel)) return sel;
+    let sib = sel.nextElementSibling;
+    while (sib && !sib.matches(WIDGET) && sib.tagName !== 'SELECT') sib = sib.nextElementSibling;
+    if (sib && sib.matches(WIDGET) && visible(sib)) return sib;
+    const box = sel.closest(WIDGET) || sel.parentElement;
+    const w = box && [box, ...box.querySelectorAll(WIDGET + ', .dropdown-toggle')].find((x) => x !== sel && visible(x));
+    return w || null;
+  }
+
+  /** All dropdowns on the page in on-screen order, each { sel, ui }. */
+  function dropdowns() {
+    return [...document.querySelectorAll('select')]
+      .filter((sel) => !sel.closest('#' + PANEL_ID))
+      .map((sel) => ({ sel, ui: widgetFor(sel) }))
+      .filter((d) => d.ui);
+  }
+
+  const shownText = (d) => norm(d.ui === d.sel ? (d.sel.selectedOptions[0] || {}).text : d.ui.innerText);
+  const isChosen = (d, text) => norm((d.sel.selectedOptions[0] || {}).text) === norm(text) ||
+    shownText(d) === norm(text) || shownText(d).startsWith(norm(text));
+
+  const SEARCH_BOX = '.select2-search__field, .select2-search input, .select2-input, .chosen-search input, ' +
+    '.chosen-search-input, .bs-searchbox input, .ss-search input, .choices__input--cloned, input[type=search]';
+  const OPTION = '.select2-results__option, .select2-result, .select2-results li, .chosen-results li.active-result, ' +
+    '.bootstrap-select .dropdown-menu li a, .bootstrap-select .dropdown-item, .ss-option, .choices__item--choice, [role=option]';
+
+  /**
+   * Open the dropdown, type `text` into its search box, and pick the first matching option.
+   * Falls back to setting the hidden <select> directly.
+   */
+  async function pickOption(d, text, label) {
+    if (isChosen(d, text)) { log(`${label}: already “${text}”.`); return; }
+
+    if (d.ui === d.sel) {                       // plain browser dropdown
+      await waitFor(() => setSelectByText(d.sel, text), `${label} option “${text}”`, 15000);
+    } else {
+      const opener = d.ui.querySelector('.select2-selection, .select2-choice, .chosen-single, .chosen-choices, .dropdown-toggle, .ss-single-selected, .choices__inner') || d.ui;
+      opener.scrollIntoView({ block: 'center' });
+      realClick(opener);
+      await sleep(400);
+      const $ = W.jQuery;
+      if (![...document.querySelectorAll(OPTION)].some(visible) && $ && $(d.sel).data('select2')) {
+        try { $(d.sel).select2('open'); } catch (_) { /* ignore */ }
+        await sleep(300);
+      }
+      const box = [...document.querySelectorAll(SEARCH_BOX)].find((x) => visible(x)) ||
+        (document.activeElement && document.activeElement.tagName === 'INPUT' && !document.activeElement.closest('#' + PANEL_ID) ? document.activeElement : null);
+      if (box) await typeText(box, text);
+
+      const t = norm(text);
+      const opt = await waitFor(() => {
+        const list = [...document.querySelectorAll(OPTION)].filter((o) => visible(o) &&
+          !/searching|no results|loading|please enter/i.test(o.innerText) && norm(o.innerText).includes(t));
+        return list.find((o) => norm(o.innerText) === t) || list[0];
+      }, `${label} option “${text}” in the list`, 15000);
+      realClick(opt);
+      await sleep(400);
+      if (!isChosen(d, text) && box) { key(box, 'Enter', 13); await sleep(400); }
+      if (!isChosen(d, text)) setSelectByText(d.sel, text);   // last resort
+    }
+    await sleep(300);
+    if (!isChosen(d, text)) throw new Error(`${label}: could not select “${text}” (shows “${shownText(d)}”).`);
+    log(`${label}: ${text} ✓`);
+  }
+
+  /** Set a date box (bootstrap-datepicker, jQuery UI, or plain text). */
+  async function setDateBox(inp, date, label) {
+    const want = ddmmyyyy(date);
+    const $ = W.jQuery;
+    if ($) {
+      try {
+        if ($.fn.datepicker && ($(inp).data('datepicker') || $(inp).hasClass('hasDatepicker'))) {
+          $(inp).datepicker('setDate', date);
+        } else if ($(inp).data('daterangepicker')) {
+          $(inp).data('daterangepicker').setStartDate(want);
+        }
+      } catch (_) { /* fall through */ }
+    }
+    if (inp.value !== want) {
+      inp.removeAttribute('readonly');
+      await typeText(inp, want);
+      fire(inp, 'change');
+    }
+    key(inp, 'Escape', 27);
+    blur(inp);
+    await sleep(300);
+    if (inp.value !== want) throw new Error(`${label} date: could not set ${want} (shows “${inp.value}”).`);
+    log(`${label} date: ${want} ✓`);
+  }
+
+  /** Write the form's fields to the log so a failure can be diagnosed from a screenshot. */
+  function dumpForm() {
+    const desc = (el) => `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${el.name ? '[name=' + el.name + ']' : ''}` +
+      `${el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''}`;
+    const items = [...document.querySelectorAll('input, select, button')]
+      .filter((el) => !el.closest('#' + PANEL_ID) && el.type !== 'hidden')
+      .slice(0, 25)
+      .map((el) => `${desc(el)}${visible(el) ? '' : ' (hidden)'}${el.value ? ' = ' + String(el.value).slice(0, 25) : ''}`);
+    log('Page fields: ' + items.join(' | ') + (W.jQuery ? ' | jQuery ✓' : ' | no jQuery'));
   }
 
   /* ------------------------------------------------------------------ *
@@ -202,54 +344,74 @@
   async function stepScheduleForm(s) {
     const d = resolveDates(s);
     log(`Filling schedule form: ${ddmmyyyy(d.from)} → ${ddmmyyyy(d.to)}, ${s.course}`);
-
-    // --- Dates: the two visible dd/mm/yyyy inputs (From, To)
-    const dateInputs = await waitFor(() => {
-      const list = [...document.querySelectorAll('input')].filter((i) => visible(i) && /^\d{2}\/\d{2}\/\d{4}$/.test(i.value));
-      return list.length >= 2 ? list : null;
-    }, 'date inputs');
-    const $ = W.jQuery;
-    for (const [inp, date] of [[dateInputs[0], d.from], [dateInputs[1], d.to]]) {
-      let done = false;
-      if ($) {
-        try {
-          const dp = $(inp).data('datepicker');
-          if (dp && typeof $(inp).datepicker === 'function') { $(inp).datepicker('setDate', date); done = true; }
-        } catch (_) { /* fall through */ }
-      }
-      if (!done || inp.value !== ddmmyyyy(date)) setInputValue(inp, ddmmyyyy(date));
-      blur(inp);
+    try {
+      // --- Dates: the two visible dd/mm/yyyy boxes (From, To)
+      const dateInputs = await waitFor(() => {
+        const list = [...document.querySelectorAll('input')].filter((i) => visible(i) && /^\d{2}\/\d{2}\/\d{4}$/.test(i.value));
+        return list.length >= 2 ? list : null;
+      }, 'date boxes');
+      await setDateBox(dateInputs[0], d.from, 'From');
+      await setDateBox(dateInputs[1], d.to, 'To');
+      if (dateInputs[0].value !== ddmmyyyy(d.from)) await setDateBox(dateInputs[0], d.from, 'From'); // range pickers can nudge it
+      document.body.click();
       await sleep(300);
+
+      // --- Dropdowns in screen order: Course, Country, State, City
+      const all = await waitFor(() => { const l = dropdowns(); return l.length >= 4 ? l : null; }, 'the 4 dropdowns (course, country, state, city)');
+      const courseDd = all.find((x) => [...x.sel.options].some((o) => /pranic|arhatic|kriyashakti/i.test(o.text)) ||
+        /pranic|arhatic/i.test(shownText(x))) || all[0];
+      await pickOption(courseDd, s.course, 'Course');
+
+      const place = dropdowns().filter((x) => x.sel !== courseDd.sel);
+      const ci = place.findIndex((x) => hasOption(x.sel, s.country) || shownText(x) === norm(s.country));
+      if (ci < 0 || place.length < ci + 3) throw new Error('Could not find the Country / State / City dropdowns.');
+      await pickOption(place[ci], s.country, 'Country');
+      await sleep(800);
+      const stateDd = dropdowns().filter((x) => x.sel !== courseDd.sel)[ci + 1];
+      await pickOption(stateDd, s.state, 'State');
+      await sleep(1200); // city list loads after the state
+      let cityDd = dropdowns().filter((x) => x.sel !== courseDd.sel)[ci + 2];
+      if (cityDd.sel.options.length <= 1) {
+        // State was already set, so the city list may never have loaded: nudge the state box.
+        log('City list empty, reloading it from the state…');
+        fire(stateDd.sel, 'change');
+        if (W.jQuery) { try { W.jQuery(stateDd.sel).trigger('change'); } catch (_) { /* ignore */ } }
+        await waitFor(() => cityDd.sel.options.length > 1, 'city list to load', 10000).catch(() => null);
+        cityDd = dropdowns().filter((x) => x.sel !== courseDd.sel)[ci + 2];
+      }
+      await pickOption(cityDd, s.city, 'City');
+
+      // --- Town
+      const town = await waitFor(() => [...document.querySelectorAll('input')].find((i) => visible(i) &&
+        /town/i.test((i.placeholder || '') + (i.name || '') + (i.id || ''))), 'Town box');
+      await typeText(town, s.town);
+      fire(town, 'change');
+      blur(town);
+      await sleep(400);
+      if (town.value !== s.town) throw new Error(`Town: could not type “${s.town}”.`);
+      log(`Town: ${s.town} ✓`);
+
+      // --- Submit (the green button)
+      log('Clicking Submit…');
+      const submit = await waitFor(() => findExact('Submit'), 'Submit button', 5000);
+      submit.scrollIntoView({ block: 'center' });
+      await sleep(300);
+      realClick(submit);
+      await sleep(1500);
+      acceptPopup();
+
+      // If we are still here after a few seconds, report the page's error message.
+      const start = location.pathname;
+      for (let i = 0; i < 16 && location.pathname === start; i++) await sleep(500);
+      if (location.pathname === start) {
+        const err = [...document.querySelectorAll('.alert-danger, .alert-error, .text-danger, .error, .invalid-feedback, .help-block, .swal2-html-container, .toast-message')]
+          .filter(visible).map((e) => e.innerText.trim()).filter(Boolean).join(' / ');
+        throw new Error('Still on the form after Submit' + (err ? ': ' + err : '.'));
+      }
+    } catch (e) {
+      if (e.message !== 'stopped') dumpForm();
+      throw e;
     }
-    document.body.click(); // close any open calendar popup
-
-    // --- Course
-    const course = await waitFor(() => [...document.querySelectorAll('select')].find((x) =>
-      [...x.options].some((o) => /pranic|arhatic|kriyashakti/i.test(o.text))), 'course dropdown');
-    if (!setSelectByText(course, s.course)) throw new Error('Course not found in list: ' + s.course);
-    await sleep(500);
-
-    // --- Place: country → state → city (each list may load after the previous change)
-    const country = await waitFor(() => [...document.querySelectorAll('select')].find((x) => hasOption(x, s.country)), 'country dropdown');
-    setSelectByText(country, s.country);
-    await sleep(800);
-    const state = await waitFor(() => [...document.querySelectorAll('select')].find((x) => x !== country && hasOption(x, s.state)), 'state dropdown');
-    setSelectByText(state, s.state);
-    await sleep(800);
-    const city = await waitFor(() => [...document.querySelectorAll('select')].find((x) => x !== country && x !== state && hasOption(x, s.city)), 'city list (' + s.city + ')');
-    setSelectByText(city, s.city);
-    await sleep(500);
-
-    // --- Town
-    const town = await waitFor(() => [...document.querySelectorAll('input')].find((i) => visible(i) && /town/i.test(i.placeholder || i.name || '')), 'Town field');
-    setInputValue(town, s.town);
-    blur(town);
-    await sleep(500);
-
-    log('Submitting…');
-    if (!clickVisibleButton('Submit')) throw new Error('Submit button not found');
-    await sleep(1500);
-    acceptPopup();
   }
 
   async function stepOpenEdit() {
@@ -422,7 +584,7 @@
 #${PANEL_ID}{position:fixed;right:16px;bottom:16px;z-index:2147483647;width:330px;font:13px/1.4 system-ui,Segoe UI,Arial,sans-serif;color:#222;background:#fff;border:1px solid #c9b6c9;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.25)}
 #${PANEL_ID} header{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:#4a1f3d;color:#fff;border-radius:10px 10px 0 0;cursor:pointer}
 #${PANEL_ID} header b{font-size:14px}
-#${PANEL_ID} .body{padding:10px 12px;max-height:70vh;overflow:auto}
+#${PANEL_ID} .body{padding:10px 12px;max-height:70vh;overflow-y:auto;overflow-x:hidden}
 #${PANEL_ID}.min .body{display:none}
 #${PANEL_ID} label{display:block;margin:6px 0 2px;font-weight:600;font-size:12px;color:#4a1f3d}
 #${PANEL_ID} input,#${PANEL_ID} select{width:100%;box-sizing:border-box;padding:5px 7px;border:1px solid #ccc;border-radius:6px;font:inherit}

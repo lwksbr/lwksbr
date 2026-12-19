@@ -49,7 +49,12 @@ Pick the From date, check the course, and press **▶ Start**. Click the box's t
 - If it is listed but the box still does not appear, recheck Step 4 and refresh the portal.
 
 ### Updating the script later
-Open the script in Tampermonkey's Dashboard, select all, paste the new version, and save.
+Open Tampermonkey's **Dashboard**, click the script's name, select all (**Ctrl+A**), paste the new
+version from GitHub (**Ctrl+V**), save (**Ctrl+S**), then refresh the portal.
+
+### If a step fails
+The log says which step failed and lists the page's fields ("Page fields: …"). Take a screenshot
+of the log, finish that step by hand, and send the screenshot so the script can be adjusted.
 
 ## Notes
 
