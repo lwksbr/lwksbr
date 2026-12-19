@@ -13,10 +13,13 @@
     main{padding:22px 16px 48px}.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:22px;margin-bottom:16px;box-shadow:0 5px 18px #4d286c0b}
     h2{font-size:21px;color:var(--deep);margin:0 0 10px}h3{font-size:17px;color:var(--deep);margin:20px 0 5px}p{margin:8px 0}ol{padding-left:24px;margin:8px 0}li{padding:3px 0}a{color:#68418a;font-weight:650}.note{padding:12px 14px;background:#f4eef9;border:1px solid var(--line);border-radius:10px;margin-top:14px}
     .actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}.button{display:inline-block;padding:10px 15px;border-radius:9px;background:var(--deep);color:#fff;text-decoration:none}.button.secondary{background:#eee6f7;color:var(--deep);border:1px solid var(--line)}footer{text-align:center;color:var(--muted);font-size:13px;padding:0 16px 24px}
+    .hidden{display:none!important}.sign-in-gate{max-width:520px;margin:12vh auto;padding:24px;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 5px 18px #4d286c0b}.sign-in-gate h1{color:var(--deep)}.sign-in-gate a{display:inline-block;margin-top:8px}
     @media(max-width:600px){header{padding:22px 16px}.card{padding:17px}}
   </style>
 </head>
 <body>
+  <section id="signInGate" class="sign-in-gate" aria-live="polite"><h1>Checking sign-in…</h1><p>Please wait while we check your Cloudflare Access session.</p></section>
+  <div id="protectedContent" class="hidden">
   <header><div><div class="eyebrow">Lightworkers Brahmaputra</div><h1>Healing tools help</h1><p>How to record healing sessions and make a monthly healing log PDF.</p></div></header>
   <main>
     <section class="card">
@@ -37,6 +40,7 @@
         <li>Select the <strong>Rate per healing</strong>: 800, 1000, Free, or Other. If you choose Other, type the amount.</li>
         <li>Select <strong>Save healing entry</strong>. Wait for the confirmation that the entry was saved.</li>
         <li>For another session, enter its details and save again. Check the date each time.</li>
+        <li>After finishing all entries for one healer, select <strong>Clear Form</strong> before moving to the next healer. This clears the healer and patient fields and resets the other values.</li>
       </ol>
       <div class="note"><strong>If a possible duplicate appears:</strong> check the healer, date, patient, number and rate shown. Choose Cancel if it is already recorded or the details are wrong. Choose OK only when you intend to save a second matching record.</div>
     </section>
@@ -67,5 +71,22 @@
     </section>
   </main>
   <footer>Lightworkers Brahmaputra</footer>
+  </div>
+  <script>
+    async function checkAccess(){
+      const gate=document.getElementById('signInGate');
+      try{
+        const response=await fetch('/api/access-status');
+        if(response.redirected||new URL(response.url).hostname.endsWith('cloudflareaccess.com'))throw Error();
+        const data=await response.json();
+        if(!response.ok||!data.authenticated)throw Error();
+        gate.classList.add('hidden');
+        document.getElementById('protectedContent').classList.remove('hidden');
+      }catch{
+        gate.innerHTML='<h1>Sign in required</h1><p>Sign in first, then come back to this page and refresh.</p><a href="/api/access-status">Sign in</a>';
+      }
+    }
+    checkAccess();
+  </script>
 </body>
 </html>
