@@ -146,7 +146,7 @@ $('healerChoice').addEventListener('change',()=>{rows=[];preparedRows=[];summary
 ['healerChoice','month','year'].forEach(id=>$(id).addEventListener('change',loadBackups));['month','year'].forEach(id=>$(id).addEventListener('change',syncMonthLock));$('adminPassword').addEventListener('input',syncMonthLock);
 async function restoreSavedVersion(){
  const backupId=$('backupChoice').value;if(!backupId){alert('Choose a saved report version first.');return}
- if(!confirm('Restore this saved version? It will replace the current database rows for this healer and month. The current rows will also be saved as a version.'))return;
+ if(!confirm('Restore this saved version? It will replace the current database rows for this healer and month. Current rows will be saved as a version only if the report data differs.'))return;
  $('restoreBtn').disabled=true;
  try{const response=await fetch('/api/healing-report',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'restore',backupId:Number(backupId),adminPassword:$('adminPassword').value})});const data=await response.json();if(!response.ok)throw Error(data.error||'Could not restore saved report.');await loadDatabaseRows();await loadBackups();setStatus('importStatus',`Saved version restored (${data.count} row(s)).`);}
  catch(error){alert(error.message)}finally{$('restoreBtn').disabled=false}
