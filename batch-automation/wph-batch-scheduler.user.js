@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WPHF Batch Scheduler (Instructor)
 // @namespace    lwksbr.batch-automation
-// @version      1.1.0
+// @version      1.1.1
 // @description  Adds a form to the Organiser Portal and schedules an instructor batch step by step: login, create batch, venue, registration end times, control switches.
 // @match        https://organisers.worldpranichealing.com/*
 // @run-at       document-idle
@@ -180,7 +180,7 @@
   /** Mouse-like click: some widgets (select2, chosen) react to mousedown/mouseup, not click. */
   function realClick(el) {
     for (const type of ['mousedown', 'mouseup', 'click']) {
-      el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window, button: 0 }));
+      el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0 }));
     }
   }
 
