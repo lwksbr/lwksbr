@@ -51,6 +51,8 @@ Pick the From date, check the course, and press **▶ Start**. Click the box's t
 ### Updating the script later
 Open Tampermonkey's **Dashboard**, click the script's name, select all (**Ctrl+A**), paste the new
 version from GitHub (**Ctrl+V**), save (**Ctrl+S**), then refresh the portal.
+The panel title shows the running version (for example **v1.1.2**). If it still shows the old
+number, the new copy was not saved: open the script again and check the `@version` line at the top.
 
 ### If a step fails
 The log says which step failed and lists the page's fields ("Page fields: …"). Take a screenshot

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WPHF Batch Scheduler (Instructor)
 // @namespace    lwksbr.batch-automation
-// @version      1.1.1
+// @version      1.1.2
 // @description  Adds a form to the Organiser Portal and schedules an instructor batch step by step: login, create batch, venue, registration end times, control switches.
 // @match        https://organisers.worldpranichealing.com/*
 // @run-at       document-idle
@@ -9,6 +9,7 @@
 // @grant        GM_setValue
 // @grant        GM_deleteValue
 // @grant        unsafeWindow
+// @grant        GM_info
 // ==/UserScript==
 
 (function () {
@@ -293,6 +294,7 @@
     }
     key(inp, 'Escape', 27);
     blur(inp);
+    if ($ && $.fn.datepicker) { try { $(inp).datepicker('hide'); } catch (_) { /* ignore */ } }
     await sleep(300);
     if (inp.value !== want) throw new Error(`${label} date: could not set ${want} (shows “${inp.value}”).`);
     log(`${label} date: ${want} ✓`);
@@ -596,7 +598,7 @@
 #${PANEL_ID} .go{background:#2a9d8f;color:#fff}#${PANEL_ID} .stop{background:#e76f51;color:#fff}#${PANEL_ID} .clr{background:#eee;flex:0 0 60px}
 #wph-log{margin-top:8px;height:120px;overflow:auto;white-space:pre-wrap;background:#f7f3f7;border-radius:6px;padding:6px;font:11px/1.35 Consolas,monospace}
 </style>
-<header id="wph-head"><b>⚡ Batch Scheduler</b><span id="wph-status">${getJob() ? 'Running' : 'Ready'}</span></header>
+<header id="wph-head"><b>⚡ Batch Scheduler <small style="opacity:.7;font-weight:400">v${typeof GM_info !== 'undefined' ? GM_info.script.version : ''}</small></b><span id="wph-status">${getJob() ? 'Running' : 'Ready'}</span></header>
 <div class="body">
   <div class="row">
     <div><label>From date</label><input id="wph-from" type="date" value="${s.fromDate || today}"></div>
