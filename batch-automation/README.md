@@ -25,6 +25,14 @@ https://organisers.worldpranichealing.com/ and, when you press **Start**, does:
 
 Progress is shown in the log box. **Stop** halts it at any time.
 
+## Batch Scheduler web page (optional)
+
+`batch-scheduler.html` (linked from Centre Related Work) is the same form as a full page, in the style
+of the Healing Entry page. Fill it and press **Open portal & schedule**: the Organiser Portal opens in a
+new tab with the details in its address, the script shows a summary, and after you press **OK** it runs
+all the steps above. The page only works in a browser that has this script (v1.4.0 or newer) installed.
+It remembers your fees, venue and place for next time; **Reset to defaults** clears them.
+
 ## Install (Microsoft Edge, one time)
 
 Installing Tampermonkey alone does nothing; the form only appears after the script is added to it.

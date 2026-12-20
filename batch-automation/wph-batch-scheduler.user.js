@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         WPHF Batch Scheduler (Instructor)
 // @namespace    lwksbr.batch-automation
-// @version      1.3.1
+// @version      1.4.0
 // @description  Adds a form to the Organiser Portal and schedules an instructor batch step by step: login, create batch, venue, registration end times, control switches.
 // @match        https://organisers.worldpranichealing.com/*
-// @run-at       document-idle
+// @run-at       document-start
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_deleteValue
@@ -42,6 +42,7 @@
   const K_SETTINGS = 'wph_settings';
   const K_JOB = 'wph_job';
   const K_LOG = 'wph_log';
+  const K_INCOMING = 'wph_incoming';
 
   const getSettings = () => Object.assign({}, DEFAULTS, GM_getValue(K_SETTINGS, {}));
   const saveSettings = (s) => GM_setValue(K_SETTINGS, s);
@@ -74,6 +75,44 @@
       feeEarlyEnd: portalDateTime(addDays(to, -1), '11:59 PM'), // fee row 1 / 3
     };
   }
+
+  /** Returns a message if the settings cannot be used, otherwise ''. */
+  function settingsProblem(st) {
+    const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
+    if (!isDate(st.fromDate)) return 'Please choose a From date.';
+    if (st.fromDate === todayIST()) return 'From date cannot be today (IST). Please choose a later date.';
+    if (st.fromDate < todayIST()) return 'From date is in the past (IST). Please choose a later date.';
+    if (st.toDate && !isDate(st.toDate)) return 'To date is not a valid date.';
+    if (st.toDate && st.toDate < st.fromDate) return 'To date is before From date.';
+    if (!COURSES.includes(st.course)) return 'Please choose Basic or Advanced Pranic Healing.';
+    if (![st.classFee, st.lateFee, st.reviewerFee].every((v) => /^\d{1,6}$/.test(String(v || '')))) return 'Please fill all three fees as whole numbers.';
+    for (const k of ['venue', 'country', 'state', 'city', 'town']) {
+      if (!st[k] || String(st[k]).length > 80) return `Please fill ${k} (up to 80 characters).`;
+    }
+    return '';
+  }
+
+  /*
+   * Data sent from the Batch Scheduler web page arrives in the address as
+   * https://organisers.worldpranichealing.com/#wph-run=<base64url JSON>.
+   * Read it as early as possible (before any login redirect) and remove it from the address.
+   */
+  (function captureIncoming() {
+    const m = location.hash.match(/wph-run=([A-Za-z0-9_-]+)/);
+    if (!m) return;
+    try {
+      const b64 = m[1].replace(/-/g, '+').replace(/_/g, '/');
+      const json = decodeURIComponent(escape(atob(b64 + '==='.slice((b64.length + 3) % 4))));
+      const data = JSON.parse(json);
+      const allowed = ['fromDate', 'toDate', 'course', 'classFee', 'lateFee', 'reviewerFee', 'venue', 'country', 'state', 'city', 'town'];
+      const st = Object.assign({}, DEFAULTS, { email: getSettings().email, password: getSettings().password });
+      for (const k of allowed) if (data[k] !== undefined) st[k] = String(data[k]).trim();
+      GM_setValue(K_INCOMING, { st, at: Date.now() });
+    } catch (_) {
+      GM_setValue(K_INCOMING, { error: 'The link from the Batch Scheduler page could not be read.', at: Date.now() });
+    }
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (_) { /* ignore */ }
+  })();
 
   /* ------------------------------------------------------------------ *
    * DOM helpers
@@ -943,12 +982,8 @@
 
     $id('wph-go').onclick = () => {
       const st = read();
-      if (!st.fromDate) { alert('Please choose a From date.'); return; }
-      if (st.fromDate === todayIST()) { alert('From date cannot be today (IST). Please choose a later date.'); return; }
-      if (st.fromDate < todayIST()) { alert('From date is in the past (IST). Please choose a later date.'); return; }
-      if (!COURSES.includes(st.course)) { alert('Please choose Basic or Advanced Pranic Healing.'); return; }
-      if (st.toDate && st.toDate < st.fromDate) { alert('To date is before From date.'); return; }
-      if (![st.classFee, st.lateFee, st.reviewerFee].every((v) => /^\d+$/.test(v))) { alert('Please fill all three fees as whole numbers.'); return; }
+      const problem = settingsProblem(st);
+      if (problem) { alert(problem); return; }
       saveSettings(st);
       GM_setValue(K_LOG, []);
       // On a batch page already? Carry on with that batch instead of creating a new one.
@@ -965,12 +1000,50 @@
     renderLog();
   }
 
-  buildPanel();
-  resume();
+  /** Data from the Batch Scheduler web page: confirm, then start. */
+  function handleIncoming() {
+    const inc = GM_getValue(K_INCOMING, null);
+    if (!inc) return;
+    GM_deleteValue(K_INCOMING);
+    if (Date.now() - inc.at > 5 * 60 * 1000) return;           // stale
+    if (inc.error) { log('❌ ' + inc.error); return; }
+    const st = inc.st;
+    const problem = settingsProblem(st);
+    if (problem) { log('❌ From the web page: ' + problem); alert('Batch Scheduler: ' + problem); return; }
+    if (getJob() && !confirm('A batch is already being scheduled. Stop it and start this new one?')) return;
+    const d = resolveDates(st);
+    const ok = confirm([
+      'Schedule this batch on the Organiser Portal?', '',
+      `Course: ${st.course}`,
+      `Dates: ${ddmmyyyy(d.from)} to ${ddmmyyyy(d.to)}`,
+      `Place: ${st.town}, ${st.city}, ${st.state} · Venue: ${st.venue}`,
+      `Fees: class ₹${st.classFee}, late ₹${st.lateFee}, reviewer ₹${st.reviewerFee}`,
+      `Registration ends: offline ${d.offlineEnd}, online ${d.onlineEnd}`,
+    ].join('\n'));
+    if (!ok) { log('Batch from the web page was not started (you chose Cancel).'); return; }
+    saveSettings(st);
+    GM_setValue(K_LOG, []);
+    setJob({ step: 'start', settings: st, started: Date.now() });
+    // Refresh the panel so it shows the values from the web page.
+    const old = document.getElementById(PANEL_ID);
+    if (old) old.remove();
+    buildPanel();
+    setStatus('Running');
+    log('Started from the Batch Scheduler web page.');
+  }
+
+  function main() {
+    buildPanel();
+    handleIncoming();
+    resume();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(main, 300));
+  else setTimeout(main, 300);
   // The edit page uses #/hash routes, and some pages swap content without reloading.
   window.addEventListener('hashchange', () => setTimeout(resume, 600));
   let lastPath = location.pathname;
   setInterval(() => {
+    if (!document.body) return;
     if (!document.getElementById(PANEL_ID)) buildPanel();
     if (location.pathname !== lastPath) { lastPath = location.pathname; setTimeout(resume, 800); }
   }, 1000);

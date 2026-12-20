@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head><link rel="icon" href="/favicon.ico" type="image/x-icon">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Batch Scheduler | Lightworkers Brahmaputra</title>
+<link rel="stylesheet" href="pdf-input.css">
+<style>
+.summary{margin-top:18px;padding:13px 15px;border-radius:10px;background:#f4eef9;border:1px solid var(--line);font-size:14px}
+.summary strong{color:var(--deep)}
+.summary ul{margin:6px 0 0;padding-left:18px}
+details.more{grid-column:1/-1;border:1px solid var(--line);border-radius:10px;padding:10px 13px}
+details.more summary{cursor:pointer;font-weight:650;font-size:14px;color:var(--deep)}
+details.more .grid{margin-top:12px}
+</style>
+</head>
+<body>
+<header class="top"><div><div class="eyebrow">Lightworkers Brahmaputra</div><h1>Batch scheduler</h1><div>Fill the form, then the Organiser Portal opens and schedules the batch</div></div></header>
+<main>
+<div id="status" class="status">Needs the <strong>WPHF Batch Scheduler</strong> Tampermonkey script (v1.4.0 or newer) in this browser.</div>
+<form class="card" id="batchForm" novalidate>
+<div class="grid">
+<div class="field"><label for="fromDate">From date</label><input id="fromDate" type="date" required><span class="help">Must be after today (India time).</span></div>
+<div class="field"><label for="toDate">To date</label><input id="toDate" type="date" required><span class="help">The day after From, unless you change it.</span></div>
+<div class="field full"><label>Course</label><div class="rate-options">
+<label class="rate-option"><input type="radio" name="course" value="Basic Pranic Healing" required>Basic Pranic Healing</label>
+<label class="rate-option"><input type="radio" name="course" value="Advanced Pranic Healing">Advanced Pranic Healing</label>
+</div></div>
+<div class="field"><label for="classFee">Class fee</label><input id="classFee" type="number" min="0" max="999999" step="1" required><span class="help">Fresher, first slab (fee and minimum registration).</span></div>
+<div class="field"><label for="lateFee">Late registration fee</label><input id="lateFee" type="number" min="0" max="999999" step="1" required><span class="help">Fresher, second slab (on the To date).</span></div>
+<div class="field"><label for="reviewerFee">Reviewer fee</label><input id="reviewerFee" type="number" min="0" max="999999" step="1" required><span class="help">Both reviewer slabs.</span></div>
+<div class="field"><label for="venue">Venue search</label><input id="venue" maxlength="80" required><span class="help">The first Google suggestion is picked.</span></div>
+<details class="more"><summary>Place</summary><div class="grid">
+<div class="field"><label for="country">Country</label><input id="country" maxlength="80" required></div>
+<div class="field"><label for="state">State</label><input id="state" maxlength="80" required></div>
+<div class="field"><label for="city">City</label><input id="city" maxlength="80" required></div>
+<div class="field"><label for="town">Town</label><input id="town" maxlength="80" required></div>
+</div></details>
+</div>
+<div class="summary" id="summary"></div>
+<div class="actions"><button id="go" type="submit">Open portal &amp; schedule</button><button id="reset" type="button" class="secondary">Reset to defaults</button></div>
+</form>
+</main>
+<script>
+const $=id=>document.getElementById(id), form=$('batchForm'), statusBox=$('status');
+const PORTAL='https://organisers.worldpranichealing.com/';
+const DEFAULTS={course:'Basic Pranic Healing',classFee:'7500',lateFee:'8500',reviewerFee:'2000',venue:'Advika Tower',country:'India',state:'Assam',city:'Guwahati',town:'Guwahati'};
+const savedKey='batchSchedulerDefaults';
+const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const pad=n=>String(n).padStart(2,'0');
+const todayIST=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
+const parseISO=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d);};
+const toISO=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x;};
+const nice=d=>`${pad(d.getDate())} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+const read=()=>{try{return JSON.parse(localStorage.getItem(savedKey)||'{}');}catch{return {};}};
+let toTouched=false;
+
+function fill(values){
+  const v={...DEFAULTS,...values};
+  const tomorrow=toISO(addDays(parseISO(todayIST()),1));
+  $('fromDate').min=tomorrow;$('toDate').min=tomorrow;
+  $('fromDate').value=tomorrow;$('toDate').value=toISO(addDays(parseISO(tomorrow),1));toTouched=false;
+  document.querySelector(`[name=course][value="${v.course}"]`).checked=true;
+  for(const k of ['classFee','lateFee','reviewerFee','venue','country','state','city','town'])$(k).value=v[k];
+  update();
+}
+function values(){
+  return {fromDate:$('fromDate').value,toDate:$('toDate').value,course:document.querySelector('[name=course]:checked')?.value||'',
+    classFee:$('classFee').value.trim(),lateFee:$('lateFee').value.trim(),reviewerFee:$('reviewerFee').value.trim(),
+    venue:$('venue').value.trim(),country:$('country').value.trim(),state:$('state').value.trim(),city:$('city').value.trim(),town:$('town').value.trim()};
+}
+function problem(v){
+  if(!v.fromDate)return 'Please choose a From date.';
+  if(v.fromDate===todayIST())return 'From date cannot be today (India time). Please choose a later date.';
+  if(v.fromDate<todayIST())return 'From date is in the past (India time). Please choose a later date.';
+  if(!v.toDate)return 'Please choose a To date.';
+  if(v.toDate<v.fromDate)return 'To date is before From date.';
+  if(!v.course)return 'Please choose the course.';
+  if(![v.classFee,v.lateFee,v.reviewerFee].every(x=>/^\d{1,6}$/.test(x)))return 'Please fill all three fees as whole numbers.';
+  for(const k of ['venue','country','state','city','town'])if(!v[k])return `Please fill ${k}.`;
+  return '';
+}
+function update(){
+  const v=values();
+  if(!v.fromDate||!v.toDate){$('summary').textContent='';return;}
+  const from=parseISO(v.fromDate),to=parseISO(v.toDate);
+  $('summary').innerHTML='';
+  const head=document.createElement('strong');head.textContent=`${v.course||'Course not chosen'} · ${nice(from)} to ${nice(to)} · ${v.town}`;
+  const list=document.createElement('ul');
+  for(const line of [
+    `Registration ends: offline ${nice(to)} 11:59 PM, online ${nice(from)} 09:00 AM`,
+    `Fresher: ₹${v.classFee} until ${nice(addDays(to,-1))} 11:59 PM, then ₹${v.lateFee} on ${nice(to)}`,
+    `Reviewer: ₹${v.reviewerFee} in both slabs`,
+    `Venue: ${v.venue} (first suggestion)`,
+  ]){const li=document.createElement('li');li.textContent=line;list.append(li);}
+  $('summary').append(head,list);
+}
+$('fromDate').addEventListener('change',()=>{if(!toTouched&&$('fromDate').value)$('toDate').value=toISO(addDays(parseISO($('fromDate').value),1));update();});
+$('toDate').addEventListener('change',()=>{toTouched=true;update();});
+form.addEventListener('input',update);form.addEventListener('change',update);
+$('reset').addEventListener('click',()=>{localStorage.removeItem(savedKey);fill({});statusBox.className='status';statusBox.textContent='Form reset to the default values.';});
+form.addEventListener('submit',event=>{
+  event.preventDefault();
+  const v=values(),err=problem(v);
+  if(err){statusBox.className='status error';statusBox.textContent=err;return;}
+  const {fromDate,toDate,...keep}=v;localStorage.setItem(savedKey,JSON.stringify(keep));
+  const json=JSON.stringify(v);
+  const b64=btoa(unescape(encodeURIComponent(json))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  const tab=window.open(`${PORTAL}#wph-run=${b64}`,'_blank');
+  if(!tab){statusBox.className='status error';statusBox.textContent='The browser blocked the new tab. Allow pop-ups for this site and press the button again.';return;}
+  statusBox.className='status success';
+  statusBox.textContent='Organiser Portal opened in a new tab. Confirm the summary there and the script schedules the batch. Its progress shows in the Batch Scheduler box on the portal.';
+});
+fill(read());
+</script>
+</body></html>
