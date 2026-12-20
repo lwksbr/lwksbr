@@ -33,6 +33,9 @@ new tab with the details in its address, the script shows a summary, and after y
 all the steps above. The page only works in a browser that has this script (v1.4.0 or newer) installed.
 It remembers your fees, venue and place for next time; **Reset to defaults** clears them.
 
+`batch-help.html` explains the setup, how the form works, and the full manual steps (with example dates,
+times and default values) for when the script cannot be used.
+
 ## Install (Microsoft Edge, one time)
 
 Installing Tampermonkey alone does nothing; the form only appears after the script is added to it.

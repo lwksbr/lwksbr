@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head><link rel="icon" href="/favicon.ico" type="image/x-icon">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#4d286c">
+  <title>Batch Scheduler Help | Lightworkers Brahmaputra</title>
+  <style>
+    :root{--deep:#4d286c;--ink:#30263a;--muted:#70647a;--line:#ded3e8;--pale:#f8f5fb}
+    *{box-sizing:border-box}body{margin:0;background:var(--pale);color:var(--ink);font:16px/1.6 system-ui,Segoe UI,Arial,sans-serif}
+    header{background:linear-gradient(135deg,#4d286c,#78539a);color:#fff;padding:26px 20px}header>div,main{max-width:820px;margin:auto}
+    .eyebrow{font-size:12px;letter-spacing:.12em;text-transform:uppercase;opacity:.85}h1{font-size:clamp(26px,5vw,36px);line-height:1.2;margin:5px 0}header p{margin:0;opacity:.92}
+    main{padding:22px 16px 48px}.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:22px;margin-bottom:16px;box-shadow:0 5px 18px #4d286c0b}
+    h2{font-size:21px;color:var(--deep);margin:0 0 10px}h3{font-size:17px;color:var(--deep);margin:22px 0 5px}p{margin:8px 0}ol,ul{padding-left:24px;margin:8px 0}li{padding:3px 0}a{color:#68418a;font-weight:650}.note{padding:12px 14px;background:#f4eef9;border:1px solid var(--line);border-radius:10px;margin-top:14px}
+    .actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}.button{display:inline-block;padding:10px 15px;border-radius:9px;background:var(--deep);color:#fff;text-decoration:none}.button.secondary{background:#eee6f7;color:var(--deep);border:1px solid var(--line)}footer{text-align:center;color:var(--muted);font-size:13px;padding:0 16px 24px}
+    details.card>summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px}
+    details.card>summary::-webkit-details-marker{display:none}
+    details.card>summary h2{margin:0}
+    details.card>summary::after{content:"Show";flex:none;font-size:13px;font-weight:700;color:var(--deep);background:#eee6f7;border:1px solid var(--line);border-radius:99px;padding:3px 11px}
+    details.card[open]>summary::after{content:"Hide"}
+    details.card[open]>summary{margin-bottom:12px}
+    .summary-line{margin:4px 0 0;color:var(--muted);font-size:14px}
+    table{width:100%;border-collapse:collapse;margin:10px 0;font-size:15px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--deep);background:#f4eef9}
+    code,.val{font-family:Consolas,ui-monospace,monospace;background:#f4eef9;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:14px;white-space:nowrap}
+    .example{padding:12px 14px;background:#eff8e9;border:1px solid #cfe3c3;border-radius:10px;margin-top:10px}
+    .warn{padding:12px 14px;background:#fff7e6;border:1px solid #f0dcae;border-radius:10px;margin-top:14px}
+    @media(max-width:600px){header{padding:22px 16px}.card{padding:17px}table{font-size:14px}}
+  </style>
+</head>
+<body>
+  <header><div><div class="eyebrow">Lightworkers Brahmaputra</div><h1>Batch scheduler help</h1><p>How to set up the helper, how the form works, and how to schedule a batch by hand.</p></div></header>
+  <main>
+    <section class="card">
+      <h2>Before you begin: set up Tampermonkey</h2>
+      <p>The <strong>Batch Scheduler</strong> form fills the Organiser Portal for you. It needs a small helper called <strong>Tampermonkey</strong> in your browser (Microsoft Edge or Chrome), with the <strong>WPHF Batch Scheduler</strong> script added to it. This is a one-time setup on each computer.</p>
+      <p>The full setup steps, with what to click at each stage, are in the guide on GitHub:</p>
+      <div class="actions">
+        <a class="button" href="https://github.com/lwksbr/lwksbr/blob/main/batch-automation/README.md" target="_blank" rel="noopener">Open the Tampermonkey setup guide (README)</a>
+        <a class="button secondary" href="batch-scheduler.html">Open Batch Scheduler</a>
+      </div>
+      <div class="note"><strong>In short:</strong> install Tampermonkey from Edge Add-ons → copy the script file <code>batch-automation/wph-batch-scheduler.user.js</code> from GitHub → in Tampermonkey choose <em>Create a new script</em>, paste it and save → in <code>edge://extensions</code> turn on <em>Developer mode</em> and Tampermonkey's <em>Allow user scripts</em>. Open the Organiser Portal: a purple <strong>Batch Scheduler</strong> box appears at the bottom right when it is working.</div>
+      <p class="summary-line">The GitHub repository is private, so you need to be signed in to GitHub with access to it to open the guide.</p>
+    </section>
+
+    <details class="card">
+      <summary><div><h2>How the form works</h2><p class="summary-line">What each box means and what happens after you press the button.</p></div></summary>
+
+      <h3>1. Fill the form</h3>
+      <table>
+        <tr><th>Box</th><th>What to enter</th><th>Default</th></tr>
+        <tr><td>From date</td><td>First day of the class. Must be <strong>after today</strong> (India time); today or a past date is refused.</td><td>Tomorrow</td></tr>
+        <tr><td>To date</td><td>Last day of the class. Fills in as the day after From; change it only for a longer class.</td><td>From + 1 day</td></tr>
+        <tr><td>Course</td><td>Basic Pranic Healing or Advanced Pranic Healing.</td><td>Basic Pranic Healing</td></tr>
+        <tr><td>Class fee</td><td>Fresher fee until the day before the To date.</td><td><span class="val">7500</span></td></tr>
+        <tr><td>Late registration fee</td><td>Fresher fee on the To date itself.</td><td><span class="val">8500</span></td></tr>
+        <tr><td>Reviewer fee</td><td>Reviewer fee (both slabs).</td><td><span class="val">2000</span></td></tr>
+        <tr><td>Venue search</td><td>Text typed into the portal's venue search; the first suggestion is chosen.</td><td>Advika Tower</td></tr>
+        <tr><td>Place (folded)</td><td>Country, state, city and town of the batch.</td><td>India, Assam, Guwahati, Guwahati</td></tr>
+      </table>
+      <p>The purple summary box under the form shows the registration end times and fee slabs that will be used. Check it before you continue. The form remembers your fees, venue and place for next time; <strong>Reset to defaults</strong> puts back the values above.</p>
+
+      <h3>2. Press “Open portal &amp; schedule”</h3>
+      <ol>
+        <li>The Organiser Portal opens in a new tab. If you are not signed in, the script presses <strong>Login to Dashboard</strong> with the login saved in your browser.</li>
+        <li>A box asks <strong>“Schedule this batch on the Organiser Portal?”</strong> with a summary. Press <strong>OK</strong> to start, or <strong>Cancel</strong> to stop.</li>
+        <li>Watch the purple <strong>Batch Scheduler</strong> box at the bottom right of the portal. Its log shows each step with a ✓. Leave the tab alone until it says <strong>✅ All done</strong>.</li>
+      </ol>
+
+      <h3>3. What the script does, in order</h3>
+      <ol>
+        <li>Create Batch → Schedule batch as a Instructor → fills dates, course, India / Assam / Guwahati, town → Submit.</li>
+        <li>Edit Batch Details → Contact Details: types the venue, picks the first suggestion, Update.</li>
+        <li>Registration: Offline end = To date 11:59 PM; Online end = From date 09:00 AM; Update.</li>
+        <li>Accounting: edits Fresher row 2 and Reviewer row 2 first, then Fresher row 1 and Reviewer row 1 (dates and fees as in the summary), each with Update Slab.</li>
+        <li>Control: turns all switches on.</li>
+        <li>Copies the class link next to <strong>Public Link</strong> and opens a WhatsApp message with it in a new tab. Press send in WhatsApp.</li>
+      </ol>
+
+      <div class="note"><strong>If it stops with ❌:</strong> the log says which step failed. Finish that step by hand (see the step-by-step guide below), then either finish the rest by hand, or open the batch's <strong>Edit Batch Details</strong> page and press <strong>▶ Start</strong> in the Batch Scheduler box. On a batch page it carries on with that batch instead of creating a new one. <strong>■ Stop</strong> halts it at any time.</div>
+      <div class="warn"><strong>Nothing happens when the portal opens?</strong> Tampermonkey or the script is not set up in this browser, or the script is older than v1.4.0 (the version shows in the purple box's title). Set it up with the guide above, or schedule the batch by hand below.</div>
+    </details>
+
+    <details class="card">
+      <summary><div><h2>If the link or Tampermonkey does not work: schedule a batch by hand</h2><p class="summary-line">Exact steps in the Organiser Portal, with example dates, times and the default values.</p></div></summary>
+
+      <div class="example"><strong>Example used in these steps:</strong> a <strong>Basic Pranic Healing</strong> class on <strong>24 and 25 December 2026</strong>.<br>From date = <span class="val">24 Dec 2026</span>, To date = <span class="val">25 Dec 2026</span>. Replace these with your own class dates.</div>
+
+      <h3>Quick reference (example: From 24 Dec, To 25 Dec 2026)</h3>
+      <table>
+        <tr><th>Field</th><th>Rule</th><th>Example value</th></tr>
+        <tr><td>Offline Registration End</td><td>To date, 11:59 PM</td><td><span class="val">25 Dec 2026 11:59 PM</span></td></tr>
+        <tr><td>Online Registration End</td><td>From date, 09:00 AM</td><td><span class="val">24 Dec 2026 09:00 AM</span></td></tr>
+        <tr><td>Fresher row 2</td><td>To date 12:00 AM to 11:59 PM · late fee</td><td><span class="val">25 Dec 2026 12:00 AM</span> → <span class="val">25 Dec 2026 11:59 PM</span> · 8500</td></tr>
+        <tr><td>Reviewer row 2</td><td>To date 12:00 AM to 11:59 PM · reviewer fee</td><td><span class="val">25 Dec 2026 12:00 AM</span> → <span class="val">25 Dec 2026 11:59 PM</span> · 2000</td></tr>
+        <tr><td>Fresher row 1</td><td>Start unchanged · end the day before To, 11:59 PM · class fee</td><td>end <span class="val">24 Dec 2026 11:59 PM</span> · 7500</td></tr>
+        <tr><td>Reviewer row 1</td><td>Start unchanged · end the day before To, 11:59 PM · reviewer fee</td><td>end <span class="val">24 Dec 2026 11:59 PM</span> · 2000</td></tr>
+      </table>
+
+      <h3>Part A: Create the batch</h3>
+      <ol>
+        <li>Open <a href="https://organisers.worldpranichealing.com/" target="_blank" rel="noopener">organisers.worldpranichealing.com</a> and press <strong>Login to Dashboard</strong> (your saved email and password fill in by themselves).</li>
+        <li>In the left menu, click <strong>Create Batch</strong>.</li>
+        <li>Click <strong>Schedule batch as a Instructor</strong> (the orange box).</li>
+        <li><strong>Date:</strong> in the first box choose <span class="val">24/12/2026</span>; in the box after <strong>To</strong> choose <span class="val">25/12/2026</span> (the next day). Do not use today's date.</li>
+        <li><strong>Course:</strong> choose <strong>Basic Pranic Healing</strong> (or <strong>Advanced Pranic Healing</strong>).</li>
+        <li><strong>Place:</strong> first box <strong>India</strong>, second box <strong>Assam</strong>. Click the third box, type <span class="val">Guwahati</span> and choose the first option, <strong>Guwahati</strong> (not North Guwahati).</li>
+        <li><strong>Town:</strong> type <span class="val">Guwahati</span>.</li>
+        <li>Click the green <strong>Submit</strong> button. The new batch page opens, showing <strong>Batch ID # …</strong> and <strong>SCHEDULED</strong>.</li>
+      </ol>
+
+      <h3>Part B: Venue (Contact Details)</h3>
+      <ol>
+        <li>Click <strong>Edit Batch Details</strong> (top right).</li>
+        <li>Scroll down to <strong>Search Venue</strong> and type <span class="val">Advika Tower</span> slowly.</li>
+        <li>From the list, choose the first suggestion: <strong>Advika Tower</strong> <em>Mahatma Gandhi Road, opp. of Sukreswar ghat park, Pan Bazaar, Guwahati, Assam, India</em>.</li>
+        <li>Check that <strong>Selected Venue</strong> now shows <em>Advika Tower, MG Rd, opp. of Sukreswar ghat park, Pan Bazaar, Guwahati, Assam 781001, India</em>.</li>
+        <li>Wait a second, then click <strong>Update</strong>. A green <strong>Batch Contact Details Updated Successfully</strong> message appears.</li>
+      </ol>
+
+      <h3>Part C: Registration</h3>
+      <p>The date-time boxes open a green calendar, then a clock for hours, then a clock for minutes. Press <strong>OK</strong> after each one.</p>
+      <ol>
+        <li>Click the <strong>Registration</strong> tab.</li>
+        <li><strong>Offline Registration End DateTime</strong> → <span class="val">25 Dec 2026 11:59 PM</span>: click the box, choose <strong>25</strong> → OK; choose <strong>PM</strong> and hour <strong>11</strong> → OK; choose minute <strong>59</strong> → OK.</li>
+        <li><strong>Online Registration End DateTime</strong> → <span class="val">24 Dec 2026 09:00 AM</span>: click the box, choose <strong>24</strong> → OK; choose <strong>AM</strong> and hour <strong>9</strong> → OK; choose minute <strong>0</strong> → OK.</li>
+        <li>Check both boxes show exactly those values, then click <strong>Update</strong>.</li>
+      </ol>
+
+      <h3>Part D: Fees (Accounting)</h3>
+      <p>Click the <strong>Accounting</strong> tab. There are two tables, <strong>Fresher</strong> and <strong>Reviewer</strong>, each with two rows. Edit a row with its blue <strong>pen</strong> button; the <strong>Update Fee</strong> box opens. Set the values, set <strong>Fees Amount</strong> and <strong>Minimum Registration Amount</strong> to the same number, then click <strong>Update Slab</strong>.</p>
+      <div class="warn"><strong>Do the rows in this order:</strong> Fresher row 2, Reviewer row 2, then Fresher row 1, Reviewer row 1. Changing row 1 first can make the two slabs overlap and the portal may refuse it.</div>
+      <ol>
+        <li><strong>Fresher, row 2</strong>: Start Date <span class="val">25 Dec 2026 12:00 AM</span> (choose 25 → OK; AM, hour 12 → OK; minute 0 → OK) · End Date <span class="val">25 Dec 2026 11:59 PM</span> · Fees Amount <span class="val">8500</span> · Minimum Registration Amount <span class="val">8500</span> → <strong>Update Slab</strong>.</li>
+        <li><strong>Reviewer, row 2</strong>: Start Date <span class="val">25 Dec 2026 12:00 AM</span> · End Date <span class="val">25 Dec 2026 11:59 PM</span> · Fees Amount <span class="val">2000</span> · Minimum Registration Amount <span class="val">2000</span> → <strong>Update Slab</strong>.</li>
+        <li><strong>Fresher, row 1</strong>: leave Start Date as it is · End Date <span class="val">24 Dec 2026 11:59 PM</span> · Fees Amount <span class="val">7500</span> · Minimum Registration Amount <span class="val">7500</span> → <strong>Update Slab</strong>.</li>
+        <li><strong>Reviewer, row 1</strong>: leave Start Date as it is · End Date <span class="val">24 Dec 2026 11:59 PM</span> · Fees Amount <span class="val">2000</span> · Minimum Registration Amount <span class="val">2000</span> → <strong>Update Slab</strong>.</li>
+        <li>Check the tables now read: Fresher <em>… → 24 Dec 2026 11:59 PM, 7500</em> and <em>25 Dec 2026 12:00 AM → 25 Dec 2026 11:59 PM, 8500</em>; Reviewer the same dates with <em>2000</em> in both rows.</li>
+      </ol>
+
+      <h3>Part E: Control</h3>
+      <ol>
+        <li>Click the <strong>Control</strong> tab.</li>
+        <li>Make sure all five switches are <strong>on</strong> (green): <strong>Show In Schedule</strong>, <strong>Is Public</strong>, <strong>Online Registration</strong>, <strong>Offline Registration</strong>, <strong>Is Eligibility Strict</strong>.</li>
+      </ol>
+
+      <h3>Part F: Send the class link on WhatsApp</h3>
+      <ol>
+        <li>Scroll to the top of the batch page and click the copy icon next to <strong>Public Link</strong> (it shows <em>Click To Copy</em>).</li>
+        <li>Paste it somewhere to see it. It looks like <span class="val">https://mcks.ph/Ab12Cd</span>. The code is everything after the last “/”: here <span class="val">Ab12Cd</span>.</li>
+        <li>Send this WhatsApp message to <strong>+91 75780 39696</strong>, with your own code at the end:
+          <div class="example">Hello<br>New class link is<br><br>https://mcks.ph/Ab12Cd</div>
+          Or open this address in the browser, replacing <span class="val">Ab12Cd</span> with your code:<br>
+          <code style="white-space:normal;word-break:break-all">https://api.whatsapp.com/send?phone=917578039696&amp;text=Hello%0ANew%20class%20link%20is%0A%0Ahttps%3A%2F%2Fmcks.ph%2FAb12Cd</code>
+        </li>
+      </ol>
+    </details>
+
+    <section class="card">
+      <h2>If something does not work</h2>
+      <ul>
+        <li>If the portal stays on the login page, click once inside the password box and press <strong>Login to Dashboard</strong>; browsers keep saved passwords hidden until you click on the page.</li>
+        <li>If the browser blocks the new tab, allow pop-ups for this site and press the button again.</li>
+        <li>If you make a test batch by mistake, open it and use the red <strong>Cancel Batch</strong> button.</li>
+        <li>If the purple box shows ❌, take a screenshot of its log and send it to the person who manages the site.</li>
+      </ul>
+      <div class="actions"><a class="button" href="batch-scheduler.html">Open Batch Scheduler</a><a class="button secondary" href="centre-related-work-base.html">Back to Centre Related Work Base</a></div>
+    </section>
+  </main>
+  <footer>Lightworkers Brahmaputra</footer>
+</body>
+</html>
