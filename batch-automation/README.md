@@ -6,11 +6,35 @@ https://organisers.worldpranichealing.com/ and, when you press **Start**, does:
 1. Logs in (if on the login page) using the browser's saved login, or the optional login in the form.
 2. Create Batch → Schedule batch as a Instructor.
 3. Fills From date, To date (From + 1 unless you change it), Course, India / Assam / Guwahati, Town = Guwahati → Submit.
-4. Edit Batch Details → Contact Details: types the venue (default **Advika Tower**), picks the first Google suggestion, waits 1 s, Update.
-5. Registration: Offline Registration End = To date 11:59 PM, Online Registration End = (To − 1) 11:59 PM → Update.
-6. Control: turns every switch on.
+   - Course is a dropdown with two choices: **Basic Pranic Healing** or **Advanced Pranic Healing**.
+   - From date must be after today in India time (IST): today or a past date is refused before anything
+     runs. The form starts on tomorrow's date.
+4. Edit Batch Details → Contact Details: scrolls to Search Venue, waits a random 2–3 s, types the venue
+   (default **Advika Tower**) slowly, picks the first suggestion, waits 1 s, Update.
+5. Registration: Offline Registration End = To date 11:59 PM, Online Registration End = From date 09:00 AM → Update.
+   (Dates go through the portal's calendar/clock picker and are confirmed with its OK button.)
+6. Fees (Accounting): with the pen (edit) button and **Update Slab**, edits row 2 of Fresher and of
+   Reviewer first (Start = To date 12:00 AM, End = To date 11:59 PM), then row 1 of each
+   (End = To date − 1, 11:59 PM; Start unchanged). Fees Amount and Minimum Registration Amount come
+   from the form: **Class fee** (default 7500) for Fresher row 1, **Late reg. fee** (default 8500) for
+   Fresher row 2, **Reviewer fee** (default 2000) for both Reviewer rows.
+7. Control: turns every switch on.
+8. Scrolls up, clicks the copy icon next to **Public Link**, takes the code after the last “/” of the
+   copied link, and opens WhatsApp in a new tab with
+   `https://api.whatsapp.com/send?phone=917578039696&text=Hello…https://mcks.ph/<code>`.
 
 Progress is shown in the log box. **Stop** halts it at any time.
+
+## Batch Scheduler web page (optional)
+
+`batch-scheduler.html` (linked from Centre Related Work) is the same form as a full page, in the style
+of the Healing Entry page. Fill it and press **Open portal & schedule**: the Organiser Portal opens in a
+new tab with the details in its address, the script shows a summary, and after you press **OK** it runs
+all the steps above. The page only works in a browser that has this script (v1.4.0 or newer) installed.
+It remembers your fees, venue and place for next time; **Reset to defaults** clears them.
+
+`batch-help.html` explains the setup, how the form works, and the full manual steps (with example dates,
+times and default values) for when the script cannot be used.
 
 ## Install (Microsoft Edge, one time)
 
@@ -51,8 +75,12 @@ Pick the From date, check the course, and press **▶ Start**. Click the box's t
 ### Updating the script later
 Open Tampermonkey's **Dashboard**, click the script's name, select all (**Ctrl+A**), paste the new
 version from GitHub (**Ctrl+V**), save (**Ctrl+S**), then refresh the portal.
+The panel title shows the running version (for example **v1.1.2**). If it still shows the old
+number, the new copy was not saved: open the script again and check the `@version` line at the top.
 
 ### If a step fails
+If it stopped on the batch's page or its Edit page, fix that step by hand if needed and press **Start**
+again there: it carries on with that same batch instead of creating a new one.
 The log says which step failed and lists the page's fields ("Page fields: …"). Take a screenshot
 of the log, finish that step by hand, and send the screenshot so the script can be adjusted.
 

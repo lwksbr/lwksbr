@@ -1,14 +1,16 @@
 // ==UserScript==
 // @name         WPHF Batch Scheduler (Instructor)
 // @namespace    lwksbr.batch-automation
-// @version      1.1.0
+// @version      1.4.0
 // @description  Adds a form to the Organiser Portal and schedules an instructor batch step by step: login, create batch, venue, registration end times, control switches.
 // @match        https://organisers.worldpranichealing.com/*
-// @run-at       document-idle
+// @run-at       document-start
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_deleteValue
 // @grant        unsafeWindow
+// @grant        GM_info
+// @grant        GM_openInTab
 // ==/UserScript==
 
 (function () {
@@ -18,7 +20,7 @@
    * Settings / state (kept inside Tampermonkey, not in the site's storage)
    * ------------------------------------------------------------------ */
   const DEFAULTS = {
-    fromDate: '',            // yyyy-mm-dd, empty = today
+    fromDate: '',            // yyyy-mm-dd, empty = tomorrow (IST)
     toDate: '',              // yyyy-mm-dd, empty = from + 1
     course: 'Basic Pranic Healing',
     country: 'India',
@@ -26,18 +28,21 @@
     city: 'Guwahati',
     town: 'Guwahati',
     venue: 'Advika Tower',
+    classFee: '7500',        // Fresher row 1
+    lateFee: '8500',         // Fresher row 2 (late registration)
+    reviewerFee: '2000',     // Reviewer rows 1 and 2
     email: '',               // optional: only used if the browser did not autofill
     password: '',
   };
-  const COURSES = [
-    'Basic Pranic Healing', 'Advanced Pranic Healing', 'Pranic Psychotherapy',
-    'Pranic Crystal Healing', 'Arhatic Yoga Preparatory', 'Kriyashakti',
-    'Spiritual Essence of Man', 'Achieving Oneness with the Higher Soul',
-  ];
+  const COURSES = ['Basic Pranic Healing', 'Advanced Pranic Healing'];
+
+  /** Today's date in India (IST), as yyyy-mm-dd, whatever the computer's own time zone. */
+  const todayIST = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
   const K_SETTINGS = 'wph_settings';
   const K_JOB = 'wph_job';
   const K_LOG = 'wph_log';
+  const K_INCOMING = 'wph_incoming';
 
   const getSettings = () => Object.assign({}, DEFAULTS, GM_getValue(K_SETTINGS, {}));
   const saveSettings = (s) => GM_setValue(K_SETTINGS, s);
@@ -59,14 +64,55 @@
   const portalDateTime = (d, time) => `${pad(d.getDate())} ${MONTHS[d.getMonth()]} ${d.getFullYear()} ${time}`;
 
   function resolveDates(s) {
-    const from = s.fromDate ? parseISO(s.fromDate) : new Date(new Date().setHours(0, 0, 0, 0));
+    const from = s.fromDate ? parseISO(s.fromDate) : addDays(parseISO(todayIST()), 1);
     const to = s.toDate ? parseISO(s.toDate) : addDays(from, 1);
     return {
       from, to,
       offlineEnd: portalDateTime(to, '11:59 PM'),
-      onlineEnd: portalDateTime(addDays(to, -1), '11:59 PM'),
+      onlineEnd: portalDateTime(from, '09:00 AM'),
+      feeDayStart: portalDateTime(to, '12:00 AM'),          // fee row 2 / 4
+      feeDayEnd: portalDateTime(to, '11:59 PM'),
+      feeEarlyEnd: portalDateTime(addDays(to, -1), '11:59 PM'), // fee row 1 / 3
     };
   }
+
+  /** Returns a message if the settings cannot be used, otherwise ''. */
+  function settingsProblem(st) {
+    const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
+    if (!isDate(st.fromDate)) return 'Please choose a From date.';
+    if (st.fromDate === todayIST()) return 'From date cannot be today (IST). Please choose a later date.';
+    if (st.fromDate < todayIST()) return 'From date is in the past (IST). Please choose a later date.';
+    if (st.toDate && !isDate(st.toDate)) return 'To date is not a valid date.';
+    if (st.toDate && st.toDate < st.fromDate) return 'To date is before From date.';
+    if (!COURSES.includes(st.course)) return 'Please choose Basic or Advanced Pranic Healing.';
+    if (![st.classFee, st.lateFee, st.reviewerFee].every((v) => /^\d{1,6}$/.test(String(v || '')))) return 'Please fill all three fees as whole numbers.';
+    for (const k of ['venue', 'country', 'state', 'city', 'town']) {
+      if (!st[k] || String(st[k]).length > 80) return `Please fill ${k} (up to 80 characters).`;
+    }
+    return '';
+  }
+
+  /*
+   * Data sent from the Batch Scheduler web page arrives in the address as
+   * https://organisers.worldpranichealing.com/#wph-run=<base64url JSON>.
+   * Read it as early as possible (before any login redirect) and remove it from the address.
+   */
+  (function captureIncoming() {
+    const m = location.hash.match(/wph-run=([A-Za-z0-9_-]+)/);
+    if (!m) return;
+    try {
+      const b64 = m[1].replace(/-/g, '+').replace(/_/g, '/');
+      const json = decodeURIComponent(escape(atob(b64 + '==='.slice((b64.length + 3) % 4))));
+      const data = JSON.parse(json);
+      const allowed = ['fromDate', 'toDate', 'course', 'classFee', 'lateFee', 'reviewerFee', 'venue', 'country', 'state', 'city', 'town'];
+      const st = Object.assign({}, DEFAULTS, { email: getSettings().email, password: getSettings().password });
+      for (const k of allowed) if (data[k] !== undefined) st[k] = String(data[k]).trim();
+      GM_setValue(K_INCOMING, { st, at: Date.now() });
+    } catch (_) {
+      GM_setValue(K_INCOMING, { error: 'The link from the Batch Scheduler page could not be read.', at: Date.now() });
+    }
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (_) { /* ignore */ }
+  })();
 
   /* ------------------------------------------------------------------ *
    * DOM helpers
@@ -180,7 +226,7 @@
   /** Mouse-like click: some widgets (select2, chosen) react to mousedown/mouseup, not click. */
   function realClick(el) {
     for (const type of ['mousedown', 'mouseup', 'click']) {
-      el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window, button: 0 }));
+      el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0 }));
     }
   }
 
@@ -293,6 +339,7 @@
     }
     key(inp, 'Escape', 27);
     blur(inp);
+    if ($ && $.fn.datepicker) { try { $(inp).datepicker('hide'); } catch (_) { /* ignore */ } }
     await sleep(300);
     if (inp.value !== want) throw new Error(`${label} date: could not set ${want} (shows “${inp.value}”).`);
     log(`${label} date: ${want} ✓`);
@@ -307,6 +354,217 @@
       .slice(0, 25)
       .map((el) => `${desc(el)}${visible(el) ? '' : ' (hidden)'}${el.value ? ' = ' + String(el.value).slice(0, 25) : ''}`);
     log('Page fields: ' + items.join(' | ') + (W.jQuery ? ' | jQuery ✓' : ' | no jQuery'));
+  }
+
+  /** The open bootstrap-material-datetimepicker popup (green header, calendar / clock, Cancel / OK). */
+  const openPicker = () => [...document.querySelectorAll('.dtp')].find((el) => visible(el) && el.querySelector('.dtp-btn-ok'));
+
+  /**
+   * Set a "20 Dec 2026 04:39 AM" style box.
+   * The portal's picker only saves on OK, so: put the target value in the box, open the picker
+   * (it reads the box), then press OK through date → hour → minute.
+   */
+  async function setDateTimeBox(inp, val, label, closeOn) {
+    inp.scrollIntoView({ block: 'center' });
+    await sleep(300);
+    const same = () => norm(inp.value) === norm(val);
+
+    // 1) Material picker route
+    if (document.activeElement === inp) inp.blur();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(inp, val);
+    inp.focus();
+    fire(inp, 'focus');
+    const $ = W.jQuery;
+    let dtp = await waitFor(openPicker, 'date picker', 1500).catch(() => null);
+    if (!dtp && $) { try { $(inp).trigger('focus').trigger('click'); } catch (_) { /* ignore */ } dtp = await waitFor(openPicker, 'date picker', 1500).catch(() => null); }
+    if (dtp) {
+      for (let i = 0; i < 5 && openPicker(); i++) {
+        const ok = openPicker().querySelector('.dtp-btn-ok');
+        await sleep(350 + Math.round(Math.random() * 250));
+        realClick(ok);
+        await sleep(350);
+      }
+      if (openPicker()) { const c = openPicker().querySelector('.dtp-btn-cancel, .dtp-close a'); if (c) realClick(c); }
+      inp.blur();
+      await sleep(300);
+    } else {
+      // 2) Any other picker / plain text box
+      if ($) { try { const p = $(inp).data('DateTimePicker'); if (p) p.date(val); } catch (_) { /* ignore */ } }
+      if (!same()) { inp.removeAttribute('readonly'); await typeText(inp, val); fire(inp, 'change'); }
+      blur(inp);
+      realClick(closeOn || document.body); // no Escape: it would close the dialog
+      await sleep(400);
+    }
+    if (!same()) {                       // last resort
+      setInputValue(inp, val);
+      blur(inp);
+      await sleep(300);
+    }
+    if (!same()) throw new Error(`${label}: could not set “${val}” (shows “${inp.value}”).`);
+    log(`${label}: ${inp.value} ✓${dtp ? ' (picker OK)' : ''}`);
+  }
+
+  /** Input under a label, searching only inside `root` (e.g. the Update Fee dialog). */
+  function inputIn(root, labelText) {
+    const t = norm(labelText);
+    const lab = [...root.querySelectorAll('label, div, span, p, strong, b, h5, h6')].find((el) => visible(el) && norm(el.innerText) === t);
+    let box = lab;
+    for (let i = 0; i < 4 && box && box !== root; i++) {
+      box = box.parentElement;
+      const inputs = [...box.querySelectorAll('input:not([type=hidden])')].filter(visible);
+      if (inputs.length === 1) return inputs[0];
+      if (inputs.length > 1) return inputs.find((x) => lab.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING);
+    }
+    return null;
+  }
+
+  /** Fee rows grouped by table: [[fresher1, fresher2], [reviewer1, reviewer2]]. */
+  function feeTables() {
+    const tables = [...document.querySelectorAll('table')].filter((t) => visible(t) && !t.closest('#' + PANEL_ID) &&
+      /fees amount/i.test(t.innerText));
+    return tables.map((t) => [...t.querySelectorAll('tbody tr, tr')]
+      .filter((tr, i, all) => all.indexOf(tr) === i && visible(tr) && tr.querySelector('button, a.btn, a') &&
+        /\d{4}/.test(tr.innerText) && !tr.querySelector('th')));
+  }
+
+  function editButtonIn(row) {
+    const btns = [...row.querySelectorAll('button, a.btn, a')].filter(visible);
+    const isDelete = (b) => /danger|delete|remove|trash/i.test(b.className + ' ' + b.innerHTML + ' ' + (b.title || ''));
+    return btns.find((b) => !isDelete(b) && /edit|pencil|info|primary/i.test(b.className + ' ' + b.innerHTML + ' ' + (b.title || ''))) ||
+      btns.find((b) => !isDelete(b));
+  }
+
+  /** Open a fee row's edit dialog, set dates, click Update Slab. */
+  async function editFeeRow(tableIdx, rowIdx, name, start, end, amount) {
+    const tables = feeTables();
+    const row = tables[tableIdx] && tables[tableIdx][rowIdx];
+    if (!row) { log(`Fees: ${name} row not found, skipped.`); return; }
+    const btn = editButtonIn(row);
+    if (!btn) throw new Error(`Fees: edit (pen) button not found for ${name}.`);
+    row.scrollIntoView({ block: 'center' });
+    await sleep(500);
+    btn.click();
+    const modal = await waitFor(() => [...document.querySelectorAll('.modal, [role=dialog], .modal-dialog')]
+      .find((m) => visible(m) && /update fee|update slab/i.test(m.innerText)), 'Update Fee box', 10000);
+    await sleep(700);
+    const title = modal.querySelector('.modal-title, .modal-header, h4, h3') || modal;
+    if (start) {
+      const si = await waitFor(() => inputIn(modal, 'Start Date'), 'Start Date in Update Fee box', 5000);
+      await setDateTimeBox(si, start, `${name} start`, title);
+    }
+    const ei = await waitFor(() => inputIn(modal, 'End Date'), 'End Date in Update Fee box', 5000);
+    await setDateTimeBox(ei, end, `${name} end`, title);
+    if (amount) {
+      for (const lab of ['Fees Amount', 'Minimum Registration Amount']) {
+        const box = await waitFor(() => inputIn(modal, lab), `${lab} in Update Fee box`, 5000);
+        box.scrollIntoView({ block: 'center' });
+        await typeText(box, String(amount));
+        fire(box, 'change');
+        blur(box);
+        await sleep(300);
+        if (box.value !== String(amount)) throw new Error(`${name}: could not set ${lab} to ${amount} (shows “${box.value}”).`);
+      }
+    }
+    await sleep(400);
+    const upd = [...modal.querySelectorAll('button, input[type=submit], a.btn')].find((b) => visible(b) && /update slab/i.test(b.innerText || b.value));
+    if (!upd) throw new Error('Fees: “Update Slab” button not found.');
+    realClick(upd);
+    // Wait for the dialog to close; if it stays open, report its error text.
+    const closed = await waitFor(() => !visible(modal) || !document.contains(modal), 'Update Fee box to close', 8000).catch(() => false);
+    acceptPopup();
+    if (!closed) {
+      const err = [...modal.querySelectorAll('.alert, .text-danger, .error, .help-block, .invalid-feedback')].filter(visible)
+        .map((e) => e.innerText.trim()).filter(Boolean).join(' / ');
+      throw new Error(`Fees: ${name} was not saved${err ? ': ' + err : ' (Update Fee box stayed open)'}.`);
+    }
+    log(`Fees: ${name} → ${start ? start + ' – ' : 'end '}${end}${amount ? ', ₹' + amount : ''} ✓`);
+    await sleep(1500 + Math.round(Math.random() * 500)); // let the table refresh
+  }
+
+  const WHATSAPP_PREFIX = 'https://api.whatsapp.com/send?phone=917578039696&text=Hello%0ANew%20class%20link%20is%0A%0Ahttps%3A%2F%2Fmcks.ph%2F';
+
+  /** Click the “Click To Copy” icon next to Public Link and catch the text it copies. */
+  async function copyPublicLink() {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    await sleep(1200);
+    const pub = findClickable('Public Link', 'a');
+    // The copy icon: an element with a copy-ish class/title right after "Public Link".
+    const cands = [...document.querySelectorAll('a, button, i, span, svg')].filter((el) => visible(el) &&
+      /copy|clipboard|clone/i.test((el.className && el.className.baseVal !== undefined ? el.className.baseVal : el.className) + ' ' +
+        (el.title || '') + ' ' + (el.getAttribute('data-original-title') || '') + ' ' + (el.getAttribute('data-clipboard-text') ? 'clipboard' : '')));
+    const near = (el) => (pub ? Math.abs(el.getBoundingClientRect().top - pub.getBoundingClientRect().top) +
+      Math.abs(el.getBoundingClientRect().left - pub.getBoundingClientRect().right) : 0);
+    cands.sort((a, b) => near(a) - near(b));
+    const icon = cands[0];
+    if (!icon) throw new Error('Copy icon next to “Public Link” not found.');
+    const target = icon.closest('a, button, [data-clipboard-text], [onclick]') || icon;
+
+    // 1) The link may be written on the icon itself.
+    for (const el of [target, icon]) {
+      for (const at of ['data-clipboard-text', 'data-link', 'data-url', 'data-copy', 'data-text', 'href']) {
+        const v = el.getAttribute && el.getAttribute(at);
+        if (v && /^https?:\/\//.test(v)) { realClick(target); return v; }
+      }
+    }
+    // 2) Catch what the click copies.
+    let caught = '';
+    const onCopy = (e) => {
+      const sel = String(window.getSelection ? window.getSelection() : '');
+      const ae = document.activeElement;
+      caught = caught || (e.clipboardData && e.clipboardData.getData('text/plain')) || sel ||
+        (ae && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT') ? ae.value : '');
+    };
+    document.addEventListener('copy', onCopy, true);
+    const clip = W.navigator && W.navigator.clipboard;
+    const origWrite = clip && clip.writeText;
+    if (clip && origWrite) {
+      try { clip.writeText = function (t) { caught = caught || String(t); return origWrite.apply(clip, arguments); }; } catch (_) { /* read-only */ }
+    }
+    // Copy icons often build a hidden box holding the link, select it and copy: watch for that box.
+    const isLink = (v) => typeof v === 'string' && /^\s*https?:\/\/\S+\s*$/.test(v);
+    const mo = new MutationObserver((muts) => {
+      for (const m of muts) for (const n of m.addedNodes) {
+        if (n.nodeType !== 1) continue;
+        for (const el of [n, ...n.querySelectorAll('textarea, input')]) {
+          if ((el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') && isLink(el.value)) caught = caught || el.value.trim();
+        }
+      }
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+    const doc = W.document;
+    const origExec = doc.execCommand;
+    try {
+      doc.execCommand = function (cmd) {
+        if (/copy/i.test(cmd)) {
+          const ae = doc.activeElement;
+          const v = (ae && 'value' in ae && isLink(ae.value)) ? ae.value : String(doc.getSelection ? doc.getSelection() : '');
+          if (isLink(v)) caught = caught || v.trim();
+        }
+        return origExec.apply(doc, arguments);
+      };
+    } catch (_) { /* ignore */ }
+    realClick(target);
+    await sleep(800);
+    mo.disconnect();
+    try { delete doc.execCommand; if (doc.execCommand !== origExec) doc.execCommand = origExec; } catch (_) { /* ignore */ }
+    document.removeEventListener('copy', onCopy, true);
+    if (clip && origWrite) { try { clip.writeText = origWrite; } catch (_) { /* ignore */ } }
+    if (caught) return caught.trim();
+    // 3) Read the clipboard (the browser may ask for permission once).
+    try { const t = await navigator.clipboard.readText(); if (/^https?:\/\//.test(t.trim())) return t.trim(); } catch (_) { /* denied */ }
+    return '';
+  }
+
+  async function sendWhatsAppLink() {
+    log('Copying the class link…');
+    const link = await copyPublicLink();
+    if (!link) throw new Error('Could not read the copied link. Click the copy icon by hand and send it on WhatsApp.');
+    const code = link.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop();
+    if (!code) throw new Error('Copied link has no code after the last “/”: ' + link);
+    const url = WHATSAPP_PREFIX + encodeURIComponent(code);
+    log(`Link: ${link} → code ${code}. Opening WhatsApp in a new tab…`);
+    if (typeof GM_openInTab === 'function') GM_openInTab(url, { active: true, insert: true });
+    else window.open(url, '_blank');
   }
 
   /* ------------------------------------------------------------------ *
@@ -431,32 +689,83 @@
     const venue = await waitFor(() => inputByLabel('Search Venue') ||
       [...document.querySelectorAll('input')].find((i) => visible(i) && /venue|location|search/i.test(i.placeholder || i.name || i.id || '')),
     'Search Venue field');
-    venue.scrollIntoView({ block: 'center' });
-    await sleep(500);
-    log('Typing venue “' + s.venue + '”…');
+    // Scroll down to the venue box, then pause 2–3 s (random) like a person would.
+    venue.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const pause = 2000 + Math.round(Math.random() * 1000);
+    log(`Waiting ${(pause / 1000).toFixed(1)} s, then typing venue “${s.venue}” slowly…`);
+    await sleep(pause);
+
+    const want = norm(s.venue);
+    // Suggestion rows: Google's .pac-item, or any list row under the box that starts with the venue text.
+    const suggestions = () => {
+      const pac = [...document.querySelectorAll('.pac-container .pac-item')].filter(visible);
+      if (pac.length) return pac;
+      const top = venue.getBoundingClientRect().bottom - 2;
+      return [...document.querySelectorAll('li, a, [role=option], .dropdown-item, div, span')]
+        .filter((el) => el !== venue && !el.contains(venue) && visible(el) &&
+          el.getBoundingClientRect().top >= top && el.getBoundingClientRect().top < top + 400 &&
+          norm(el.innerText).startsWith(want) && el.querySelectorAll('li, div').length < 3)
+        .sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top);
+    };
+    // "Selected Venue" panel gets the address once a suggestion is chosen.
+    const venueChosen = () => {
+      const lab = [...document.querySelectorAll('label, div, span, td, th')].find((el) => visible(el) && norm(el.innerText) === 'selected venue');
+      let box = lab && lab.parentElement;
+      for (let i = 0; i < 3 && box && !norm(box.innerText).replace('selected venue', '').trim(); i++) box = box.parentElement;
+      return !!box && norm(box.innerText).replace('selected venue', '').includes(want.split(' ')[0]);
+    };
+
+    const typeSlowly = async (text) => {
+      venue.focus();
+      for (const ch of text) {
+        venue.dispatchEvent(new KeyboardEvent('keydown', { key: ch, bubbles: true }));
+        let ok = false;
+        try { ok = document.execCommand('insertText', false, ch); } catch (_) { ok = false; }
+        if (!ok) {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(venue, venue.value + ch);
+          venue.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        venue.dispatchEvent(new KeyboardEvent('keyup', { key: ch, bubbles: true }));
+        await sleep(150 + Math.round(Math.random() * 200));
+      }
+    };
+
     venue.focus();
-    setInputValue(venue, '');
-    // Type character by character so the Google autocomplete reacts.
-    for (const ch of s.venue) {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(venue, venue.value + ch);
-      venue.dispatchEvent(new KeyboardEvent('keydown', { key: ch, bubbles: true }));
-      venue.dispatchEvent(new Event('input', { bubbles: true }));
-      venue.dispatchEvent(new KeyboardEvent('keyup', { key: ch, bubbles: true }));
-      await sleep(60);
+    venue.select && venue.select();
+    try { document.execCommand('delete'); } catch (_) { /* ignore */ }
+    if (venue.value) setInputValue(venue, '');
+    await typeSlowly(s.venue);
+
+    // Wait for the list; if it does not appear, retype the last letter to wake it up (up to 3 times).
+    let list = [];
+    for (let attempt = 0; attempt < 4 && !list.length; attempt++) {
+      list = await waitFor(() => { const l = suggestions(); return l.length ? l : null; }, 'venue suggestions', 6000).catch(() => []);
+      if (!list.length && attempt < 3) {
+        log('No suggestions yet, retyping the last letter…');
+        venue.focus();
+        venue.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', keyCode: 8, bubbles: true }));
+        try { document.execCommand('delete'); } catch (_) { /* ignore */ }
+        if (norm(venue.value) === want) setInputValue(venue, s.venue.slice(0, -1));
+        await sleep(400);
+        await typeSlowly(s.venue.slice(-1));
+      }
     }
-    const first = await waitFor(() => [...document.querySelectorAll('.pac-container .pac-item')].find(visible), 'venue suggestions', 15000);
-    log('Selecting first suggestion: ' + first.innerText.replace(/\s+/g, ' ').trim());
-    const key = (k, code) => venue.dispatchEvent(new KeyboardEvent('keydown', { key: k, keyCode: code, which: code, bubbles: true }));
-    key('ArrowDown', 40);
-    await sleep(200);
-    key('Enter', 13);
-    await sleep(700);
-    // Fallback: click the suggestion if the keyboard route did not pick it.
-    if ([...document.querySelectorAll('.pac-container')].some(visible)) {
-      first.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-      first.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-      first.click();
+    if (!list.length) throw new Error('No venue suggestions appeared after typing “' + s.venue + '”.');
+    const first = list[0];
+    log('Selecting first suggestion: ' + first.innerText.replace(/\s+/g, ' ').trim().slice(0, 80));
+    await sleep(400 + Math.round(Math.random() * 400));
+
+    // Google's list picks with ArrowDown + Enter; other lists with a click.
+    venue.focus();
+    key(venue, 'ArrowDown', 40);
+    await sleep(250);
+    key(venue, 'Enter', 13);
+    await sleep(1200);
+    if (!venueChosen()) {
+      const again = suggestions()[0] || first;
+      if (document.contains(again)) { realClick(again); await sleep(1200); }
     }
+    log(venueChosen() ? 'Venue selected ✓' : 'Venue picked (could not confirm the Selected Venue box; check it).');
     await sleep(1000); // "click update after a gap of one second"
     if (!clickVisibleButton('Update')) throw new Error('Update button (Contact Details) not found');
     log('Contact details updated.');
@@ -467,26 +776,33 @@
     (await waitFor(() => findClickable('Registration', 'a'), 'Registration tab')).click();
     const offline = await waitFor(() => inputByLabel('Offline Registration End DateTime'), 'Offline Registration End field');
     const online = await waitFor(() => inputByLabel('Online Registration End DateTime'), 'Online Registration End field');
-    for (const [inp, val] of [[offline, d.offlineEnd], [online, d.onlineEnd]]) {
-      inp.scrollIntoView({ block: 'center' });
-      const $ = W.jQuery;
-      let done = false;
-      if ($) {
-        try {
-          const p = $(inp).data('DateTimePicker'); // bootstrap-datetimepicker
-          if (p) { p.date(val); done = true; }
-        } catch (_) { /* fall through */ }
-      }
-      if (!done || inp.value !== val) setInputValue(inp, val);
-      blur(inp);
-      await sleep(400);
-    }
+    await setDateTimeBox(offline, d.offlineEnd, 'Offline Registration End');
+    await setDateTimeBox(online, d.onlineEnd, 'Online Registration End');
     document.body.click();
     log(`Offline end: ${d.offlineEnd} · Online end: ${d.onlineEnd}`);
     await sleep(500);
     if (!clickVisibleButton('Update')) throw new Error('Update button (Registration) not found');
     log('Registration updated.');
     await sleep(2000);
+
+    // ---------------- Fees: rows 2 and 4 first (the To day), then rows 1 and 3 (end the day before)
+    log('Opening Fees…');
+    const feesTab = findClickable('Fees', 'a') || findClickable('Accounting', 'a');
+    if (feesTab) feesTab.click();
+    await sleep(1200);
+    if (!/\/fees/i.test(location.hash) && /edit\//i.test(location.hash)) {
+      location.hash = location.hash.replace(/edit\/[^/?]+/, 'edit/fees');
+    }
+    await waitFor(() => feeTables().some((t) => t.length), 'Fees tables (Fresher / Reviewer)', 15000);
+    await sleep(800);
+    const names = ['Fresher', 'Reviewer'];
+    for (let t = 0; t < feeTables().length; t++) {
+      await editFeeRow(t, 1, `${names[t] || 'Table ' + (t + 1)} row 2`, d.feeDayStart, d.feeDayEnd, t === 0 ? s.lateFee : s.reviewerFee);
+    }
+    for (let t = 0; t < feeTables().length; t++) {
+      await editFeeRow(t, 0, `${names[t] || 'Table ' + (t + 1)} row 1`, null, d.feeEarlyEnd, t === 0 ? s.classFee : s.reviewerFee);
+    }
+    log('Fees updated.');
 
     // ---------------- Control: all switches on
     log('Opening Control tab…');
@@ -509,6 +825,9 @@
     }
     log(`Control: ${boxes.length} switch(es) found, ${switched} turned on.`);
     if (clickVisibleButton('Update')) { log('Control updated.'); await sleep(1500); }
+
+    // ---------------- Share link → WhatsApp
+    await sendWhatsAppLink();
   }
 
   /* ------------------------------------------------------------------ *
@@ -520,7 +839,7 @@
     const job = getJob();
     if (!job || running) return;
     running = true;
-    const s = job.settings;
+    const s = Object.assign({}, DEFAULTS, job.settings);
     const path = location.pathname;
     try {
       const loginBox = [...document.querySelectorAll('input[type=password]')].some(visible);
@@ -576,7 +895,10 @@
   function buildPanel() {
     if (document.getElementById(PANEL_ID)) return;
     const s = getSettings();
-    const today = toISO(new Date());
+    // Default From: the saved date if it is still after today (IST), otherwise tomorrow.
+    const tomorrow = toISO(addDays(parseISO(todayIST()), 1));
+    const fromDefault = s.fromDate && s.fromDate > todayIST() ? s.fromDate : tomorrow;
+    if (s.fromDate !== fromDefault) s.toDate = '';
     const wrap = document.createElement('div');
     wrap.id = PANEL_ID;
     wrap.innerHTML = `
@@ -596,17 +918,21 @@
 #${PANEL_ID} .go{background:#2a9d8f;color:#fff}#${PANEL_ID} .stop{background:#e76f51;color:#fff}#${PANEL_ID} .clr{background:#eee;flex:0 0 60px}
 #wph-log{margin-top:8px;height:120px;overflow:auto;white-space:pre-wrap;background:#f7f3f7;border-radius:6px;padding:6px;font:11px/1.35 Consolas,monospace}
 </style>
-<header id="wph-head"><b>⚡ Batch Scheduler</b><span id="wph-status">${getJob() ? 'Running' : 'Ready'}</span></header>
+<header id="wph-head"><b>⚡ Batch Scheduler <small style="opacity:.7;font-weight:400">v${typeof GM_info !== 'undefined' ? GM_info.script.version : ''}</small></b><span id="wph-status">${getJob() ? 'Running' : 'Ready'}</span></header>
 <div class="body">
   <div class="row">
-    <div><label>From date</label><input id="wph-from" type="date" value="${s.fromDate || today}"></div>
+    <div><label>From date</label><input id="wph-from" type="date" min="${tomorrow}" value="${fromDefault}"></div>
     <div><label>To date</label><input id="wph-to" type="date" value="${s.toDate || ''}"></div>
   </div>
   <div class="hint" id="wph-datehint"></div>
   <label>Course</label>
-  <input id="wph-course" list="wph-courses" value="${s.course}">
-  <datalist id="wph-courses">${COURSES.map((c) => `<option value="${c}">`).join('')}</datalist>
+  <select id="wph-course">${COURSES.map((c) => `<option${c === s.course ? ' selected' : ''}>${c}</option>`).join('')}</select>
   <label>Venue search</label><input id="wph-venue" value="${s.venue}">
+  <div class="row">
+    <div><label>Class fee</label><input id="wph-fee1" type="number" min="0" value="${s.classFee}"></div>
+    <div><label>Late reg. fee</label><input id="wph-fee2" type="number" min="0" value="${s.lateFee}"></div>
+    <div><label>Reviewer fee</label><input id="wph-fee3" type="number" min="0" value="${s.reviewerFee}"></div>
+  </div>
   <details><summary>Place</summary>
     <div class="row"><div><label>Country</label><input id="wph-country" value="${s.country}"></div>
     <div><label>State</label><input id="wph-state" value="${s.state}"></div></div>
@@ -633,7 +959,8 @@
 
     const read = () => ({
       fromDate: $id('wph-from').value, toDate: $id('wph-to').value,
-      course: $id('wph-course').value.trim(), venue: $id('wph-venue').value.trim(),
+      course: $id('wph-course').value, venue: $id('wph-venue').value.trim(),
+      classFee: $id('wph-fee1').value.trim(), lateFee: $id('wph-fee2').value.trim(), reviewerFee: $id('wph-fee3').value.trim(),
       country: $id('wph-country').value.trim(), state: $id('wph-state').value.trim(),
       city: $id('wph-city').value.trim(), town: $id('wph-town').value.trim(),
       email: $id('wph-email').value.trim(), password: $id('wph-pass').value,
@@ -655,13 +982,17 @@
 
     $id('wph-go').onclick = () => {
       const st = read();
-      if (!st.fromDate) { alert('Please choose a From date.'); return; }
-      if (st.toDate && st.toDate < st.fromDate) { alert('To date is before From date.'); return; }
+      const problem = settingsProblem(st);
+      if (problem) { alert(problem); return; }
       saveSettings(st);
       GM_setValue(K_LOG, []);
-      setJob({ step: 'start', settings: st, started: Date.now() });
+      // On a batch page already? Carry on with that batch instead of creating a new one.
+      const onEdit = /\/batching/i.test(location.pathname);
+      const onBatch = /\/batch\/\d+/i.test(location.pathname);
+      const step = onEdit ? 'editing' : onBatch ? 'submitted' : 'start';
+      setJob({ step, settings: st, started: Date.now() });
       setStatus('Running');
-      log('Started.');
+      log(step === 'start' ? 'Started.' : 'Started: continuing with the batch open on this page.');
       resume();
     };
     $id('wph-stop').onclick = () => { setJob(null); setStatus('Stopped'); log('Stopped by you.'); };
@@ -669,12 +1000,50 @@
     renderLog();
   }
 
-  buildPanel();
-  resume();
+  /** Data from the Batch Scheduler web page: confirm, then start. */
+  function handleIncoming() {
+    const inc = GM_getValue(K_INCOMING, null);
+    if (!inc) return;
+    GM_deleteValue(K_INCOMING);
+    if (Date.now() - inc.at > 5 * 60 * 1000) return;           // stale
+    if (inc.error) { log('❌ ' + inc.error); return; }
+    const st = inc.st;
+    const problem = settingsProblem(st);
+    if (problem) { log('❌ From the web page: ' + problem); alert('Batch Scheduler: ' + problem); return; }
+    if (getJob() && !confirm('A batch is already being scheduled. Stop it and start this new one?')) return;
+    const d = resolveDates(st);
+    const ok = confirm([
+      'Schedule this batch on the Organiser Portal?', '',
+      `Course: ${st.course}`,
+      `Dates: ${ddmmyyyy(d.from)} to ${ddmmyyyy(d.to)}`,
+      `Place: ${st.town}, ${st.city}, ${st.state} · Venue: ${st.venue}`,
+      `Fees: class ₹${st.classFee}, late ₹${st.lateFee}, reviewer ₹${st.reviewerFee}`,
+      `Registration ends: offline ${d.offlineEnd}, online ${d.onlineEnd}`,
+    ].join('\n'));
+    if (!ok) { log('Batch from the web page was not started (you chose Cancel).'); return; }
+    saveSettings(st);
+    GM_setValue(K_LOG, []);
+    setJob({ step: 'start', settings: st, started: Date.now() });
+    // Refresh the panel so it shows the values from the web page.
+    const old = document.getElementById(PANEL_ID);
+    if (old) old.remove();
+    buildPanel();
+    setStatus('Running');
+    log('Started from the Batch Scheduler web page.');
+  }
+
+  function main() {
+    buildPanel();
+    handleIncoming();
+    resume();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(main, 300));
+  else setTimeout(main, 300);
   // The edit page uses #/hash routes, and some pages swap content without reloading.
   window.addEventListener('hashchange', () => setTimeout(resume, 600));
   let lastPath = location.pathname;
   setInterval(() => {
+    if (!document.body) return;
     if (!document.getElementById(PANEL_ID)) buildPanel();
     if (location.pathname !== lastPath) { lastPath = location.pathname; setTimeout(resume, 800); }
   }, 1000);
