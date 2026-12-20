@@ -42,13 +42,14 @@ Installing Tampermonkey alone does nothing; the form only appears after the scri
 This repository is private, so there is no one-click install link: copy and paste the script once.
 
 ### Step 1: Install Tampermonkey
-Add the **Tampermonkey** extension from Edge Add-ons (or the Chrome Web Store).
+Go to **https://www.tampermonkey.net/** and click the download / install button for your browser
+(Microsoft Edge or Chrome). It takes you to Edge Add-ons or the Chrome Web Store: click **Get** / **Add to Chrome**.
 
 ### Step 2: Copy the script
 1. Open github.com and go to the **lwksbr** repository.
-2. Switch the branch drop-down (top left, says "main") to the branch that has this folder
-   (**claude/laughing-bardeen-wt2whg** until it is merged into main).
-3. Open the folder **batch-automation**, then the file **wph-batch-scheduler.user.js**.
+2. Make sure the branch drop-down (top left) says **main**.
+3. Open the folder **batch-automation**, then the file **wph-batch-scheduler.user.js**
+   (direct link: https://github.com/lwksbr/lwksbr/blob/main/batch-automation/wph-batch-scheduler.user.js).
 4. Click the **Copy raw file** button (two overlapping squares, top right of the file).
 
 ### Step 3: Paste it into Tampermonkey
