@@ -1,9 +1,10 @@
 // ==UserScript==
 // @name         WPHF Batch Scheduler (Instructor)
 // @namespace    lwksbr.batch-automation
-// @version      1.4.0
+// @version      1.5.0
 // @description  Adds a form to the Organiser Portal and schedules an instructor batch step by step: login, create batch, venue, registration end times, control switches.
 // @match        https://organisers.worldpranichealing.com/*
+// @match        *://*/batch-scheduler*
 // @run-at       document-start
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -15,6 +16,23 @@
 
 (function () {
   'use strict';
+
+  // On the Batch Scheduler web page, only tell the page that the script is installed.
+  if (location.hostname !== 'organisers.worldpranichealing.com') {
+    if (!/\/batch-scheduler(\.html)?$/i.test(location.pathname)) return;
+    const version = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || 'yes';
+    const mark = () => {
+      if (!document.documentElement) return false;   // too early: the page has no root element yet
+      document.documentElement.setAttribute('data-wph-script', version);
+      document.dispatchEvent(new Event('wph-script-ready'));
+      return true;
+    };
+    document.addEventListener('DOMContentLoaded', mark);
+    if (!mark()) {
+      const wait = setInterval(() => { if (mark()) clearInterval(wait); }, 20);
+    }
+    return;
+  }
 
   /* ------------------------------------------------------------------ *
    * Settings / state (kept inside Tampermonkey, not in the site's storage)
