@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WPHF Batch Scheduler (Instructor)
 // @namespace    lwksbr.batch-automation
-// @version      1.2.1
+// @version      1.3.0
 // @description  Adds a form to the Organiser Portal and schedules an instructor batch step by step: login, create batch, venue, registration end times, control switches.
 // @match        https://organisers.worldpranichealing.com/*
 // @run-at       document-idle
@@ -10,6 +10,7 @@
 // @grant        GM_deleteValue
 // @grant        unsafeWindow
 // @grant        GM_info
+// @grant        GM_openInTab
 // ==/UserScript==
 
 (function () {
@@ -27,6 +28,9 @@
     city: 'Guwahati',
     town: 'Guwahati',
     venue: 'Advika Tower',
+    classFee: '7500',        // Fresher row 1
+    lateFee: '8500',         // Fresher row 2 (late registration)
+    reviewerFee: '2000',     // Reviewer rows 1 and 2
     email: '',               // optional: only used if the browser did not autofill
     password: '',
   };
@@ -65,7 +69,7 @@
     return {
       from, to,
       offlineEnd: portalDateTime(to, '11:59 PM'),
-      onlineEnd: portalDateTime(addDays(to, -1), '11:59 PM'),
+      onlineEnd: portalDateTime(from, '09:00 AM'),
       feeDayStart: portalDateTime(to, '12:00 AM'),          // fee row 2 / 4
       feeDayEnd: portalDateTime(to, '11:59 PM'),
       feeEarlyEnd: portalDateTime(addDays(to, -1), '11:59 PM'), // fee row 1 / 3
@@ -393,7 +397,7 @@
   }
 
   /** Open a fee row's edit dialog, set dates, click Update Slab. */
-  async function editFeeRow(tableIdx, rowIdx, name, start, end) {
+  async function editFeeRow(tableIdx, rowIdx, name, start, end, amount) {
     const tables = feeTables();
     const row = tables[tableIdx] && tables[tableIdx][rowIdx];
     if (!row) { log(`Fees: ${name} row not found, skipped.`); return; }
@@ -412,6 +416,17 @@
     }
     const ei = await waitFor(() => inputIn(modal, 'End Date'), 'End Date in Update Fee box', 5000);
     await setDateTimeBox(ei, end, `${name} end`, title);
+    if (amount) {
+      for (const lab of ['Fees Amount', 'Minimum Registration Amount']) {
+        const box = await waitFor(() => inputIn(modal, lab), `${lab} in Update Fee box`, 5000);
+        box.scrollIntoView({ block: 'center' });
+        await typeText(box, String(amount));
+        fire(box, 'change');
+        blur(box);
+        await sleep(300);
+        if (box.value !== String(amount)) throw new Error(`${name}: could not set ${lab} to ${amount} (shows “${box.value}”).`);
+      }
+    }
     await sleep(400);
     const upd = [...modal.querySelectorAll('button, input[type=submit], a.btn')].find((b) => visible(b) && /update slab/i.test(b.innerText || b.value));
     if (!upd) throw new Error('Fees: “Update Slab” button not found.');
@@ -424,8 +439,94 @@
         .map((e) => e.innerText.trim()).filter(Boolean).join(' / ');
       throw new Error(`Fees: ${name} was not saved${err ? ': ' + err : ' (Update Fee box stayed open)'}.`);
     }
-    log(`Fees: ${name} → ${start ? start + ' – ' : 'end '}${end} ✓`);
+    log(`Fees: ${name} → ${start ? start + ' – ' : 'end '}${end}${amount ? ', ₹' + amount : ''} ✓`);
     await sleep(1500 + Math.round(Math.random() * 500)); // let the table refresh
+  }
+
+  const WHATSAPP_PREFIX = 'https://api.whatsapp.com/send?phone=917578039696&text=Hello%0ANew%20class%20link%20is%0A%0Ahttps%3A%2F%2Fmcks.ph%2F';
+
+  /** Click the “Click To Copy” icon next to Public Link and catch the text it copies. */
+  async function copyPublicLink() {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    await sleep(1200);
+    const pub = findClickable('Public Link', 'a');
+    // The copy icon: an element with a copy-ish class/title right after "Public Link".
+    const cands = [...document.querySelectorAll('a, button, i, span, svg')].filter((el) => visible(el) &&
+      /copy|clipboard|clone/i.test((el.className && el.className.baseVal !== undefined ? el.className.baseVal : el.className) + ' ' +
+        (el.title || '') + ' ' + (el.getAttribute('data-original-title') || '') + ' ' + (el.getAttribute('data-clipboard-text') ? 'clipboard' : '')));
+    const near = (el) => (pub ? Math.abs(el.getBoundingClientRect().top - pub.getBoundingClientRect().top) +
+      Math.abs(el.getBoundingClientRect().left - pub.getBoundingClientRect().right) : 0);
+    cands.sort((a, b) => near(a) - near(b));
+    const icon = cands[0];
+    if (!icon) throw new Error('Copy icon next to “Public Link” not found.');
+    const target = icon.closest('a, button, [data-clipboard-text], [onclick]') || icon;
+
+    // 1) The link may be written on the icon itself.
+    for (const el of [target, icon]) {
+      for (const at of ['data-clipboard-text', 'data-link', 'data-url', 'data-copy', 'data-text', 'href']) {
+        const v = el.getAttribute && el.getAttribute(at);
+        if (v && /^https?:\/\//.test(v)) { realClick(target); return v; }
+      }
+    }
+    // 2) Catch what the click copies.
+    let caught = '';
+    const onCopy = (e) => {
+      const sel = String(window.getSelection ? window.getSelection() : '');
+      const ae = document.activeElement;
+      caught = caught || (e.clipboardData && e.clipboardData.getData('text/plain')) || sel ||
+        (ae && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT') ? ae.value : '');
+    };
+    document.addEventListener('copy', onCopy, true);
+    const clip = W.navigator && W.navigator.clipboard;
+    const origWrite = clip && clip.writeText;
+    if (clip && origWrite) {
+      try { clip.writeText = function (t) { caught = caught || String(t); return origWrite.apply(clip, arguments); }; } catch (_) { /* read-only */ }
+    }
+    // Copy icons often build a hidden box holding the link, select it and copy: watch for that box.
+    const isLink = (v) => typeof v === 'string' && /^\s*https?:\/\/\S+\s*$/.test(v);
+    const mo = new MutationObserver((muts) => {
+      for (const m of muts) for (const n of m.addedNodes) {
+        if (n.nodeType !== 1) continue;
+        for (const el of [n, ...n.querySelectorAll('textarea, input')]) {
+          if ((el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') && isLink(el.value)) caught = caught || el.value.trim();
+        }
+      }
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+    const doc = W.document;
+    const origExec = doc.execCommand;
+    try {
+      doc.execCommand = function (cmd) {
+        if (/copy/i.test(cmd)) {
+          const ae = doc.activeElement;
+          const v = (ae && 'value' in ae && isLink(ae.value)) ? ae.value : String(doc.getSelection ? doc.getSelection() : '');
+          if (isLink(v)) caught = caught || v.trim();
+        }
+        return origExec.apply(doc, arguments);
+      };
+    } catch (_) { /* ignore */ }
+    realClick(target);
+    await sleep(800);
+    mo.disconnect();
+    try { delete doc.execCommand; if (doc.execCommand !== origExec) doc.execCommand = origExec; } catch (_) { /* ignore */ }
+    document.removeEventListener('copy', onCopy, true);
+    if (clip && origWrite) { try { clip.writeText = origWrite; } catch (_) { /* ignore */ } }
+    if (caught) return caught.trim();
+    // 3) Read the clipboard (the browser may ask for permission once).
+    try { const t = await navigator.clipboard.readText(); if (/^https?:\/\//.test(t.trim())) return t.trim(); } catch (_) { /* denied */ }
+    return '';
+  }
+
+  async function sendWhatsAppLink() {
+    log('Copying the class link…');
+    const link = await copyPublicLink();
+    if (!link) throw new Error('Could not read the copied link. Click the copy icon by hand and send it on WhatsApp.');
+    const code = link.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop();
+    if (!code) throw new Error('Copied link has no code after the last “/”: ' + link);
+    const url = WHATSAPP_PREFIX + encodeURIComponent(code);
+    log(`Link: ${link} → code ${code}. Opening WhatsApp in a new tab…`);
+    if (typeof GM_openInTab === 'function') GM_openInTab(url, { active: true, insert: true });
+    else window.open(url, '_blank');
   }
 
   /* ------------------------------------------------------------------ *
@@ -658,10 +759,10 @@
     await sleep(800);
     const names = ['Fresher', 'Reviewer'];
     for (let t = 0; t < feeTables().length; t++) {
-      await editFeeRow(t, 1, `${names[t] || 'Table ' + (t + 1)} row 2`, d.feeDayStart, d.feeDayEnd);
+      await editFeeRow(t, 1, `${names[t] || 'Table ' + (t + 1)} row 2`, d.feeDayStart, d.feeDayEnd, t === 0 ? s.lateFee : s.reviewerFee);
     }
     for (let t = 0; t < feeTables().length; t++) {
-      await editFeeRow(t, 0, `${names[t] || 'Table ' + (t + 1)} row 1`, null, d.feeEarlyEnd);
+      await editFeeRow(t, 0, `${names[t] || 'Table ' + (t + 1)} row 1`, null, d.feeEarlyEnd, t === 0 ? s.classFee : s.reviewerFee);
     }
     log('Fees updated.');
 
@@ -686,6 +787,9 @@
     }
     log(`Control: ${boxes.length} switch(es) found, ${switched} turned on.`);
     if (clickVisibleButton('Update')) { log('Control updated.'); await sleep(1500); }
+
+    // ---------------- Share link → WhatsApp
+    await sendWhatsAppLink();
   }
 
   /* ------------------------------------------------------------------ *
@@ -697,7 +801,7 @@
     const job = getJob();
     if (!job || running) return;
     running = true;
-    const s = job.settings;
+    const s = Object.assign({}, DEFAULTS, job.settings);
     const path = location.pathname;
     try {
       const loginBox = [...document.querySelectorAll('input[type=password]')].some(visible);
@@ -784,6 +888,11 @@
   <input id="wph-course" list="wph-courses" value="${s.course}">
   <datalist id="wph-courses">${COURSES.map((c) => `<option value="${c}">`).join('')}</datalist>
   <label>Venue search</label><input id="wph-venue" value="${s.venue}">
+  <div class="row">
+    <div><label>Class fee</label><input id="wph-fee1" type="number" min="0" value="${s.classFee}"></div>
+    <div><label>Late reg. fee</label><input id="wph-fee2" type="number" min="0" value="${s.lateFee}"></div>
+    <div><label>Reviewer fee</label><input id="wph-fee3" type="number" min="0" value="${s.reviewerFee}"></div>
+  </div>
   <details><summary>Place</summary>
     <div class="row"><div><label>Country</label><input id="wph-country" value="${s.country}"></div>
     <div><label>State</label><input id="wph-state" value="${s.state}"></div></div>
@@ -811,6 +920,7 @@
     const read = () => ({
       fromDate: $id('wph-from').value, toDate: $id('wph-to').value,
       course: $id('wph-course').value.trim(), venue: $id('wph-venue').value.trim(),
+      classFee: $id('wph-fee1').value.trim(), lateFee: $id('wph-fee2').value.trim(), reviewerFee: $id('wph-fee3').value.trim(),
       country: $id('wph-country').value.trim(), state: $id('wph-state').value.trim(),
       city: $id('wph-city').value.trim(), town: $id('wph-town').value.trim(),
       email: $id('wph-email').value.trim(), password: $id('wph-pass').value,
@@ -834,6 +944,7 @@
       const st = read();
       if (!st.fromDate) { alert('Please choose a From date.'); return; }
       if (st.toDate && st.toDate < st.fromDate) { alert('To date is before From date.'); return; }
+      if (![st.classFee, st.lateFee, st.reviewerFee].every((v) => /^\d+$/.test(v))) { alert('Please fill all three fees as whole numbers.'); return; }
       saveSettings(st);
       GM_setValue(K_LOG, []);
       // On a batch page already? Carry on with that batch instead of creating a new one.

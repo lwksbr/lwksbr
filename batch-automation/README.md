@@ -8,11 +8,17 @@ https://organisers.worldpranichealing.com/ and, when you press **Start**, does:
 3. Fills From date, To date (From + 1 unless you change it), Course, India / Assam / Guwahati, Town = Guwahati → Submit.
 4. Edit Batch Details → Contact Details: scrolls to Search Venue, waits a random 2–3 s, types the venue
    (default **Advika Tower**) slowly, picks the first suggestion, waits 1 s, Update.
-5. Registration: Offline Registration End = To date 11:59 PM, Online Registration End = (To − 1) 11:59 PM → Update.
+5. Registration: Offline Registration End = To date 11:59 PM, Online Registration End = From date 09:00 AM → Update.
+   (Dates go through the portal's calendar/clock picker and are confirmed with its OK button.)
 6. Fees (Accounting): with the pen (edit) button and **Update Slab**, edits row 2 of Fresher and of
    Reviewer first (Start = To date 12:00 AM, End = To date 11:59 PM), then row 1 of each
-   (End = To date − 1, 11:59 PM; Start unchanged).
+   (End = To date − 1, 11:59 PM; Start unchanged). Fees Amount and Minimum Registration Amount come
+   from the form: **Class fee** (default 7500) for Fresher row 1, **Late reg. fee** (default 8500) for
+   Fresher row 2, **Reviewer fee** (default 2000) for both Reviewer rows.
 7. Control: turns every switch on.
+8. Scrolls up, clicks the copy icon next to **Public Link**, takes the code after the last “/” of the
+   copied link, and opens WhatsApp in a new tab with
+   `https://api.whatsapp.com/send?phone=917578039696&text=Hello…https://mcks.ph/<code>`.
 
 Progress is shown in the log box. **Stop** halts it at any time.
 
