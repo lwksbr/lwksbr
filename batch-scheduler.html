@@ -49,12 +49,8 @@ details.more .grid{margin-top:12px}
 <div class="summary" id="summary"></div>
 <div class="actions"><button id="go" type="submit">Open portal &amp; schedule</button><button id="reset" type="button" class="secondary">Reset to defaults</button></div>
 </form>
-<<<<<<< HEAD
-</main></div>
-=======
 </details>
-</main>
->>>>>>> 46e07696f8b632d98d9d4696365b6ae0bb89597a
+</main></div>
 <script>
 const $=id=>document.getElementById(id), form=$('batchForm'), statusBox=$('status');
 const PORTAL='https://organisers.worldpranichealing.com/';
@@ -129,7 +125,7 @@ form.addEventListener('submit',event=>{
 fill(read());
 
 // Is the Tampermonkey script installed? It marks this page with data-wph-script.
-// Runs only after sign-in, because it can open the manual steps in a new tab.
+// Runs only after sign-in, when the form is visible.
 function checkScript(){
   const found=()=>document.documentElement.getAttribute('data-wph-script');
   const ok=v=>{statusBox.className='status success';statusBox.innerHTML='';statusBox.append(`Tampermonkey script found (v${v}). Fill the form and press the button. `);const a=document.createElement('a');a.href='batch-help.html';a.textContent='Help guide';statusBox.append(a);};
@@ -139,16 +135,12 @@ function checkScript(){
   const timer=setTimeout(()=>{
     $('noScript').classList.remove('hidden');statusBox.classList.add('hidden');$('formBox').open=false;
   },2000);
-<<<<<<< HEAD
-}
-async function checkAccess(){const gate=$('signInGate');try{const response=await fetch('/api/access-status');if(response.redirected||new URL(response.url).hostname.endsWith('cloudflareaccess.com'))throw Error();const data=await response.json();if(!response.ok||!data.authenticated)throw Error();gate.classList.add('hidden');$('protectedContent').classList.remove('hidden');checkScript();}catch{gate.innerHTML='<h1>Sign in required</h1><p>Sign in first, then come back to this page and refresh.</p><a href="/api/access-status">Sign in</a>';}}
-checkAccess();
-=======
   document.addEventListener('wph-script-ready',()=>{
     if(!found())return;
     clearTimeout(timer);$('noScript').classList.add('hidden');$('formBox').open=true;ok(found());
   });
-})();
->>>>>>> 46e07696f8b632d98d9d4696365b6ae0bb89597a
+}
+async function checkAccess(){const gate=$('signInGate');try{const response=await fetch('/api/access-status');if(response.redirected||new URL(response.url).hostname.endsWith('cloudflareaccess.com'))throw Error();const data=await response.json();if(!response.ok||!data.authenticated)throw Error();gate.classList.add('hidden');$('protectedContent').classList.remove('hidden');checkScript();}catch{gate.innerHTML='<h1>Sign in required</h1><p>Sign in first, then come back to this page and refresh.</p><a href="/api/access-status">Sign in</a>';}}
+checkAccess();
 </script>
 </body></html>
