@@ -6,7 +6,8 @@
 <link rel="stylesheet" href="pdf-input.css">
 </head>
 <body>
-<header class="top"><div class="top-inner"><div class="eyebrow">Lightworkers Brahamaputra Trust</div><h1>Payment Voucher  &amp; Invoice Generator</h1><p>Create royalty vouchers, trainer fee vouchers and recruiter fee invoices.</p></div></header>
+<section id="signInGate" class="sign-in-gate" aria-live="polite"><h1>Checking sign-in…</h1><p>Please wait while we check your Cloudflare Access session.</p></section>
+<div id="protectedContent" class="hidden"><header class="top"><div class="top-inner"><div id="authIndicator" class="auth-indicator" data-state="in" aria-live="polite">Signed in</div><div class="eyebrow">Lightworkers Brahamaputra Trust</div><h1>Payment Voucher  &amp; Invoice Generator</h1><p>Create royalty vouchers, trainer fee vouchers and recruiter fee invoices.</p></div></header>
 <main class="wrap">
 <!-- <div id="feeStatus" class="status">Built-in default fee rates are ready. You can edit rates for each voucher.</div> -->
 <form id="voucherForm" novalidate>
@@ -42,7 +43,7 @@
 <div class="buttons"><button class="primary" id="generateBtn" type="button">Create & Download PDF</button><button class="secondary" id="resetBtn" type="reset">Clear form</button></div>
 </section>
 </form>
-</main>
+</main></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
@@ -233,5 +234,7 @@ async function makePDF(v){
 $('classSelect').addEventListener('change',()=>{$('otherClassWrap').classList.toggle('hidden',$('classSelect').value!=='__OTHER__');updateRates()});$('centreNameSelect').addEventListener('change',()=>{$('centreNameOther').classList.toggle('hidden',$('centreNameSelect').value!=='__OTHER__')});document.querySelectorAll('input[name="docType"]').forEach(el=>el.addEventListener('change',()=>{toggleType();if(selectedType()==='recruiter'){$('centreNameSelect').value='MCKS Pranic Healing Trust of Assam';$('centreNameOther').value='';$('centreNameOther').classList.add('hidden');}}));['freshers','reviewers'].forEach(id=>$(id).addEventListener('input',recalc));['royaltyRate','trainerFreshRate','trainerReviewRate','recruiterRate'].forEach(id=>$(id).addEventListener('input',e=>{if(e.target.value.includes('.')){e.target.setCustomValidity('Whole numbers only; decimals are not allowed.');}else{e.target.setCustomValidity('');}recalc()}));['fromDate','toDate'].forEach(id=>$(id).addEventListener('input',e=>{window.longClassApproved=false;let v=e.target.value.replace(/\D/g,'').slice(0,6);if(v.length>4)v=v.slice(0,2)+'-'+v.slice(2,4)+'-'+v.slice(4);else if(v.length>2)v=v.slice(0,2)+'-'+v.slice(2);e.target.value=v;}));$('generateBtn').addEventListener('click',async()=>{const v=validate();if(v){try{await makePDF(v)}catch(err){console.error('PDF generation failed:',err);alert('PDF generation failed. Please check the browser console for details and try again.')}}});$('voucherForm').addEventListener('reset',()=>setTimeout(()=>{window.longClassApproved=false;$('otherClassWrap').classList.add('hidden');$('otherClass').value='';$('centreNameSelect').value='MCKS Pranic Healing Trust of Assam';$('centreNameOther').value='';$('centreNameOther').classList.add('hidden');$('heldAt').value='';$('attendedCentre').value='';$('trainerName').value='';$('dateWarning').classList.add('hidden');toggleType();updateRates()},0));
 ['otherClass','centreNameOther','attendedCentre','trainerName','heldAt'].forEach(id=>$(id).addEventListener('blur',()=>{$(id).value=properCase($(id).value)}));
 populateClasses();updateRates();toggleType();
+async function checkAccess(){const gate=$('signInGate');try{const response=await fetch('/api/access-status');if(response.redirected||new URL(response.url).hostname.endsWith('cloudflareaccess.com'))throw Error();const data=await response.json();if(!response.ok||!data.authenticated)throw Error();gate.classList.add('hidden');$('protectedContent').classList.remove('hidden');}catch{gate.innerHTML='<h1>Sign in required</h1><p>Sign in first, then come back to this page and refresh.</p><a href="/api/access-status">Sign in</a>';}}
+checkAccess();
 </script>
 </body></html>

@@ -14,7 +14,8 @@ details.more .grid{margin-top:12px}
 </style>
 </head>
 <body>
-<header class="top"><div><div class="eyebrow">Lightworkers Brahmaputra</div><h1>Batch scheduler</h1><div>Fill the form, then the Organiser Portal opens and schedules the batch</div></div></header>
+<section id="signInGate" class="sign-in-gate" aria-live="polite"><h1>Checking sign-in…</h1><p>Please wait while we check your Cloudflare Access session.</p></section>
+<div id="protectedContent" class="hidden"><header class="top"><div><div id="authIndicator" class="auth-indicator" data-state="in" aria-live="polite">Signed in</div><div class="eyebrow">Lightworkers Brahmaputra</div><h1>Batch scheduler</h1><div>Fill the form, then the Organiser Portal opens and schedules the batch</div></div></header>
 <main>
 <div id="status" class="status">Needs the <strong>WPHF Batch Scheduler</strong> Tampermonkey script (v1.5.0 or newer) in this browser. New here, or it is not working? <a href="batch-help.html">Read the help guide</a>.</div>
 <div id="noScript" class="status error hidden">Tampermonkey or the <strong>WPHF Batch Scheduler</strong> script (v1.5.0 or newer) was not found in this browser, so this form cannot fill the portal. <span id="tabMsg">The manual steps have been opened in a new tab.</span> <a href="batch-help.html#manual" target="_blank" rel="noopener">Open the manual steps</a>. To set up the script, see <a href="batch-help.html">the help guide</a>.</div>
@@ -40,7 +41,7 @@ details.more .grid{margin-top:12px}
 <div class="summary" id="summary"></div>
 <div class="actions"><button id="go" type="submit">Open portal &amp; schedule</button><button id="reset" type="button" class="secondary">Reset to defaults</button></div>
 </form>
-</main>
+</main></div>
 <script>
 const $=id=>document.getElementById(id), form=$('batchForm'), statusBox=$('status');
 const PORTAL='https://organisers.worldpranichealing.com/';
@@ -115,7 +116,8 @@ form.addEventListener('submit',event=>{
 fill(read());
 
 // Is the Tampermonkey script installed? It marks this page with data-wph-script.
-(function checkScript(){
+// Runs only after sign-in, because it can open the manual steps in a new tab.
+function checkScript(){
   const found=()=>document.documentElement.getAttribute('data-wph-script');
   const ok=v=>{statusBox.className='status success';statusBox.innerHTML='';statusBox.append(`Tampermonkey script found (v${v}). Fill the form and press the button. `);const a=document.createElement('a');a.href='batch-help.html';a.textContent='Help guide';statusBox.append(a);};
   if(found()){ok(found());return;}
@@ -128,6 +130,8 @@ fill(read());
     const tab=window.open('batch-help.html#manual','_blank');
     $('tabMsg').textContent=tab?'The manual steps have been opened in a new tab.':'Your browser blocked the new tab; use this link:';
   },2000);
-})();
+}
+async function checkAccess(){const gate=$('signInGate');try{const response=await fetch('/api/access-status');if(response.redirected||new URL(response.url).hostname.endsWith('cloudflareaccess.com'))throw Error();const data=await response.json();if(!response.ok||!data.authenticated)throw Error();gate.classList.add('hidden');$('protectedContent').classList.remove('hidden');checkScript();}catch{gate.innerHTML='<h1>Sign in required</h1><p>Sign in first, then come back to this page and refresh.</p><a href="/api/access-status">Sign in</a>';}}
+checkAccess();
 </script>
 </body></html>
