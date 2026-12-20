@@ -11,6 +11,10 @@
 details.more{grid-column:1/-1;border:1px solid var(--line);border-radius:10px;padding:10px 13px}
 details.more summary{cursor:pointer;font-weight:650;font-size:14px;color:var(--deep)}
 details.more .grid{margin-top:12px}
+.form-box>summary{cursor:pointer;font-weight:650;color:var(--deep);padding:10px 2px}
+#noScript .actions{margin-top:12px;flex-wrap:wrap}
+#noScript .button{border-radius:10px;padding:11px 18px;background:var(--deep);color:#fff;font-weight:700;text-decoration:none}
+#noScript .button.secondary{background:#eee6f7;color:var(--deep);border:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -18,7 +22,11 @@ details.more .grid{margin-top:12px}
 <div id="protectedContent" class="hidden"><header class="top"><div><div id="authIndicator" class="auth-indicator" data-state="in" aria-live="polite">Signed in</div><div class="eyebrow">Lightworkers Brahmaputra</div><h1>Batch scheduler</h1><div>Fill the form, then the Organiser Portal opens and schedules the batch</div></div></header>
 <main>
 <div id="status" class="status">Needs the <strong>WPHF Batch Scheduler</strong> Tampermonkey script (v1.5.0 or newer) in this browser. New here, or it is not working? <a href="batch-help.html">Read the help guide</a>.</div>
-<div id="noScript" class="status error hidden">Tampermonkey or the <strong>WPHF Batch Scheduler</strong> script (v1.5.0 or newer) was not found in this browser, so this form cannot fill the portal. <span id="tabMsg">The manual steps have been opened in a new tab.</span> <a href="batch-help.html#manual" target="_blank" rel="noopener">Open the manual steps</a>. To set up the script, see <a href="batch-help.html">the help guide</a>.</div>
+<div id="noScript" class="status error hidden">
+<div>The <strong>WPHF Batch Scheduler</strong> script did not answer on this page, so the form may not be able to fill the portal. Having Tampermonkey is not enough by itself: the script (v1.5.0 or newer) must be pasted into it and switched on, and in Edge <em>Allow user scripts</em> must be on. Then refresh this page.</div>
+<div class="actions"><a class="button" href="batch-help.html#manual">Go to the manual steps</a><a class="button secondary" href="batch-help.html">Set up the script</a></div>
+</div>
+<details id="formBox" class="form-box" open><summary>Batch form</summary>
 <form class="card" id="batchForm" novalidate>
 <div class="grid">
 <div class="field"><label for="fromDate">From date</label><input id="fromDate" type="date" required><span class="help">Must be after today (India time).</span></div>
@@ -41,7 +49,12 @@ details.more .grid{margin-top:12px}
 <div class="summary" id="summary"></div>
 <div class="actions"><button id="go" type="submit">Open portal &amp; schedule</button><button id="reset" type="button" class="secondary">Reset to defaults</button></div>
 </form>
+<<<<<<< HEAD
 </main></div>
+=======
+</details>
+</main>
+>>>>>>> 46e07696f8b632d98d9d4696365b6ae0bb89597a
 <script>
 const $=id=>document.getElementById(id), form=$('batchForm'), statusBox=$('status');
 const PORTAL='https://organisers.worldpranichealing.com/';
@@ -121,17 +134,21 @@ function checkScript(){
   const found=()=>document.documentElement.getAttribute('data-wph-script');
   const ok=v=>{statusBox.className='status success';statusBox.innerHTML='';statusBox.append(`Tampermonkey script found (v${v}). Fill the form and press the button. `);const a=document.createElement('a');a.href='batch-help.html';a.textContent='Help guide';statusBox.append(a);};
   if(found()){ok(found());return;}
-  let done=false;
-  document.addEventListener('wph-script-ready',()=>{if(!done&&found()){done=true;ok(found());}});
-  setTimeout(()=>{
-    if(done||found()){if(!done)ok(found());return;}
-    done=true;
-    $('noScript').classList.remove('hidden');
-    const tab=window.open('batch-help.html#manual','_blank');
-    $('tabMsg').textContent=tab?'The manual steps have been opened in a new tab.':'Your browser blocked the new tab; use this link:';
+  // Never leave this page by itself: show the buttons and collapse the form (it can still be opened).
+  // If the script answers late, undo that.
+  const timer=setTimeout(()=>{
+    $('noScript').classList.remove('hidden');statusBox.classList.add('hidden');$('formBox').open=false;
   },2000);
+<<<<<<< HEAD
 }
 async function checkAccess(){const gate=$('signInGate');try{const response=await fetch('/api/access-status');if(response.redirected||new URL(response.url).hostname.endsWith('cloudflareaccess.com'))throw Error();const data=await response.json();if(!response.ok||!data.authenticated)throw Error();gate.classList.add('hidden');$('protectedContent').classList.remove('hidden');checkScript();}catch{gate.innerHTML='<h1>Sign in required</h1><p>Sign in first, then come back to this page and refresh.</p><a href="/api/access-status">Sign in</a>';}}
 checkAccess();
+=======
+  document.addEventListener('wph-script-ready',()=>{
+    if(!found())return;
+    clearTimeout(timer);$('noScript').classList.add('hidden');$('formBox').open=true;ok(found());
+  });
+})();
+>>>>>>> 46e07696f8b632d98d9d4696365b6ae0bb89597a
 </script>
 </body></html>
