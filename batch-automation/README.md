@@ -25,6 +25,11 @@ https://organisers.worldpranichealing.com/ and, when you press **Start**, does:
 
 Progress is shown in the log box. **Stop** halts it at any time.
 
+**Keep the portal tab in front until it says All done.** The job ends if you switch to another tab, minimise
+the window or close the portal; it does not continue by itself later. Press **Start** to begin again (on the
+batch's own page it carries on with that batch). Login is tried once: if it fails, the job stops.
+If a fee row is missing, the job stops with ❌ instead of finishing.
+
 ## Batch Scheduler web page (optional)
 
 `batch-scheduler.html` (linked from Centre Related Work) is the same form as a full page, in the style
@@ -92,6 +97,6 @@ of the log, finish that step by hand, and send the screenshot so the script can 
 ## Notes
 
 - Browsers hide a saved password from scripts until you click on the page. If login does not go
-  through, click once into the password box, or fill **Login (optional)** in the form
-  (kept inside Tampermonkey on this computer only).
+  through, the job stops: click once into the password box and sign in by hand, then press **Start**.
+  Or fill **Login (optional)** in the form (kept inside Tampermonkey on this computer only).
 - If a step fails, the log says which one; finish it by hand, or fix the form and press Start again.

@@ -1,6 +1,6 @@
-export async function onRequestGet({ request, env }) {
+export async function onRequestGet({ env, data }) {
   if (!env.HEALING_DB) return json({ error: "Database is not configured." }, 503);
-  if (!request.headers.get("Cf-Access-Authenticated-User-Email")) return json({ error: "Sign in through Cloudflare Access." }, 401);
+  if (!data.userEmail) return json({ error: "Sign in through Cloudflare Access." }, 401);
   try {
     const { results } = await env.HEALING_DB.prepare(
       "SELECT DISTINCT healer_name FROM healing_entries ORDER BY healer_name COLLATE NOCASE"

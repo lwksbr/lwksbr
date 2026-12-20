@@ -23,7 +23,7 @@
     <div class="field"><label for="year">Year</label><input id="year" type="number" min="1900" max="2100" required></div>
     <div class="field"><label for="currency">Amounts</label><select id="currency"><option value="₹">Indian Rupees (₹)</option><option value="">Numbers only</option></select></div>
   </div>
-  <div id="adminUnlockWrap" class="field hidden inline-1732f8f0"><label for="adminPassword">Admin password to edit this locked month</label><input id="adminPassword" type="password" inputmode="numeric" autocomplete="off" placeholder="Current DDMMYYYY"><span class="help">Older monthly reports can be fetched and printed. Enter the current DDMMYYYY password to edit or replace them.</span></div>
+  <div id="adminUnlockWrap" class="field hidden inline-1732f8f0"><label for="adminPassword">Admin password to edit this locked month</label><input id="adminPassword" type="password" autocomplete="off"><div class="actions"><button type="button" class="secondary" id="unlockBtn">Unlock month</button></div><span id="unlockStatus" class="help" aria-live="polite">Older monthly reports can be fetched and printed. Enter the admin password to edit or replace them.</span></div>
   <div id="monthLockStatus" class="notice hidden inline-56f43562" aria-live="polite"></div>
   <div class="actions"><button type="button" class="secondary" id="clearTopBtn">Clear Data / Refresh</button></div>
 </section>
@@ -85,6 +85,10 @@
 <p class="small">Generating the PDF saves the reviewed report to the database when the selected month is editable. Locked months can be fetched and printed without changing their database records.</p>
 </section>
 </main></div>
+<dialog id="periodDialog" class="card" style="margin:auto;max-width:min(480px,calc(100vw - 32px))" aria-labelledby="periodDialogText">
+  <p id="periodDialogText"></p>
+  <form method="dialog" class="actions"><button value="yes">Yes, clear and change</button><button value="no" class="secondary" autofocus>No, keep my data</button></form>
+</dialog>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
 <script>
@@ -106,9 +110,17 @@ let rows=[], preparedRows=[], summaryRows=[];
 const $=id=>document.getElementById(id);
 async function checkAccess(){const gate=$('signInGate');try{const response=await fetch('/api/access-status');if(response.redirected||new URL(response.url).hostname.endsWith('cloudflareaccess.com'))throw Error();const data=await response.json();if(!response.ok||!data.authenticated)throw Error();gate.classList.add('hidden');$('protectedContent').classList.remove('hidden');loadHealers();}catch{gate.innerHTML='<h1>Sign in required</h1><p>Sign in first, then come back to this page and refresh.</p><a href="/api/access-status">Sign in</a>';}}
 checkAccess();
-function currentAdminPassword(){const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',day:'2-digit',month:'2-digit',year:'numeric'}).formatToParts(new Date());const get=t=>parts.find(p=>p.type===t).value;return `${get('day')}${get('month')}${get('year')}`;}
 function selectedMonthIsLocked(){const y=Number($('year').value),m=Number($('month').value);if(!y||!m)return false;const nowParts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit'}).formatToParts(new Date());const cy=Number(nowParts.find(p=>p.type==='year').value),cm=Number(nowParts.find(p=>p.type==='month').value);return y*12+(m-1)<cy*12+(cm-1)-1;}
-function adminUnlocked(){return $('adminPassword').value===currentAdminPassword();}
+// The password is checked by the server, so it never appears in this page's code.
+let unlockedPassword='';
+function adminUnlocked(){return Boolean(unlockedPassword)&&$('adminPassword').value===unlockedPassword;}
+async function unlockMonth(){
+ const password=$('adminPassword').value;if(!password){$('unlockStatus').textContent='Enter the admin password.';return;}
+ $('unlockBtn').disabled=true;$('unlockStatus').textContent='Checking the password…';
+ try{const response=await fetch('/api/healing-report',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'unlock',adminPassword:password})});const data=await response.json();if(!response.ok)throw Error(data.error);unlockedPassword=password;$('unlockStatus').textContent='Month unlocked for editing.';}
+ catch(error){unlockedPassword='';$('unlockStatus').textContent=error instanceof SyntaxError||!error.message?'Could not check the password. Try again.':error.message;}
+ finally{$('unlockBtn').disabled=false;syncMonthLock();}
+}
 function syncMonthLock(){const locked=selectedMonthIsLocked(),readOnly=locked&&!adminUnlocked();$('adminUnlockWrap').classList.toggle('hidden',!locked);$('monthLockStatus').classList.toggle('hidden',!locked);$('monthLockStatus').textContent=readOnly?'This month is locked. You can load the records and prepare or print the report. Enter the admin password to enable editing and database replacement.':'Admin access enabled for this older month.';if(rows.length)renderLog();['addRowBtn','addRowBtnBottom','clearBtn','clearTopBtn','restoreBtn'].forEach(id=>{const el=$(id);if(el)el.disabled=readOnly;});}
 function reportReadOnly(){return selectedMonthIsLocked()&&!adminUnlocked();}
 // Report amounts are displayed as whole numbers: no grouping commas or decimal places.
@@ -146,7 +158,26 @@ async function loadBackups(){
  }catch(error){setStatus('importStatus',error.message)}
 }
 $('healerChoice').addEventListener('change',()=>{rows=[];preparedRows=[];summaryRows=[];renderLog();$('summarySection').classList.add('hidden');$('importStatus').textContent='Load records for the selected healer and month/year.';});
-['healerChoice','month','year'].forEach(id=>$(id).addEventListener('change',loadBackups));['month','year'].forEach(id=>$(id).addEventListener('change',syncMonthLock));$('adminPassword').addEventListener('input',syncMonthLock);
+$('healerChoice').addEventListener('change',loadBackups);
+// The rows on screen belong to one month. Changing the month or year clears them after a
+// Yes/No prompt, so a report can never be printed under another month's title.
+let period={month:$('month').value,year:$('year').value};
+function askToClear(){
+ const dialog=$('periodDialog');
+ $('periodDialogText').textContent=`Change the month to ${monthNames[Number($('month').value)-1]} ${$('year').value}? The healing data on screen for ${monthNames[Number(period.month)-1]} ${period.year} will be cleared, including any changes you have not saved. Records in the database are not deleted.`;
+ return new Promise(resolve=>{dialog.returnValue='no';dialog.addEventListener('close',()=>resolve(dialog.returnValue==='yes'),{once:true});dialog.showModal();});
+}
+async function changePeriod(){
+ if($('periodDialog').open)return;
+ if($('month').value===period.month&&$('year').value===period.year)return;
+ if(rows.length||preparedRows.length){
+  if(!await askToClear()){$('month').value=period.month;$('year').value=period.year;return;}
+  clearAllData();
+ }
+ period={month:$('month').value,year:$('year').value};
+ syncMonthLock();loadBackups();
+}
+['month','year'].forEach(id=>$(id).addEventListener('change',changePeriod));$('adminPassword').addEventListener('input',syncMonthLock);$('unlockBtn').addEventListener('click',unlockMonth);$('adminPassword').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();unlockMonth();}});
 async function restoreSavedVersion(){
  const backupId=$('backupChoice').value;if(!backupId){alert('Choose a saved report version first.');return}
  if(!confirm('Restore this saved version? It will replace the current database rows for this healer and month. Current rows will be saved as a version only if the report data differs.'))return;
@@ -184,6 +215,9 @@ async function loadDatabaseRows(){
  $('loadDbBtn').disabled=true;setStatus('importStatus','Loading database records…');
  try{
   const params=new URLSearchParams({healer,month,year});const response=await fetch(`/api/healing-report?${params}`);const data=await response.json();if(!response.ok)throw Error(data.error||'Could not load database records.');
+  // The selection was changed while these records were loading: do not show them under the new one.
+  if($('healerChoice').value!==healer||$('year').value!==year||$('month').value!==month){setStatus('importStatus','The healer, month or year changed while loading. Load the database data again.');return}
+  period={month,year};
   rows=data.rows.map(r=>({...r,name:normalizeName(r.name)}));preparedRows=[];summaryRows=[];renderLog();
   const hasRows=rows.length>0;['processBtn','processBtnTop','addRowBtnBottom','goDownBtn'].forEach(id=>$(id).classList.toggle('hidden',!hasRows));
   $('summarySection').classList.add('hidden');setStatus('importStatus',`${rows.length} database row(s) loaded for ${healer}, ${monthNames[Number(month)-1]} ${year}.`);
@@ -357,7 +391,7 @@ function topHeader(first=false){
   doc.setFont(pdfFont,'normal');doc.setFontSize(8);doc.setTextColor(100,91,110);doc.text(`Page ${p} of ${total}`,pageW/2,pageH-9,{align:'center'});
  }
  const filename=`${safeFile(healer)}_${month}_${year}_Summary.pdf`;
- const payload={healer,month:$('month').value,year,rows:preparedRows.map(r=>({date:r.date,name:r.name,count:Number(r.count),rate:Number(r.rate)})),adminPassword:$('adminPassword').value};
+ const payload={healer,month:$('month').value,year,rows:preparedRows.map(r=>({id:r.id,date:r.date,name:r.name,count:Number(r.count),rate:Number(r.rate)})),adminPassword:$('adminPassword').value};
  if(reportReadOnly())setStatus('importStatus','Older report printed without changing the database records.');
  else {let response=await fetch('/api/healing-report',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});let result=await response.json();
  if(response.status===409&&result.requiresConfirmation){if(!confirm(`${result.error}\n\nProceed with this replacement? A backup of the current database report will be kept.`))return;payload.confirmFewerRows=true;response=await fetch('/api/healing-report',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});result=await response.json();}

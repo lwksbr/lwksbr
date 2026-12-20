@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WPHF Batch Scheduler (Instructor)
 // @namespace    lwksbr.batch-automation
-// @version      1.5.0
+// @version      1.6.0
 // @description  Adds a form to the Organiser Portal and schedules an instructor batch step by step: login, create batch, venue, registration end times, control switches.
 // @match        https://organisers.worldpranichealing.com/*
 // @match        *://*/batch-scheduler*
@@ -61,6 +61,7 @@
   const K_JOB = 'wph_job';
   const K_LOG = 'wph_log';
   const K_INCOMING = 'wph_incoming';
+  const K_BEAT = 'wph_beat';       // last time the running job's tab was known to be open
 
   const getSettings = () => Object.assign({}, DEFAULTS, GM_getValue(K_SETTINGS, {}));
   const saveSettings = (s) => GM_setValue(K_SETTINGS, s);
@@ -68,7 +69,32 @@
   const setJob = (j) => (j ? GM_setValue(K_JOB, j) : GM_deleteValue(K_JOB));
 
   const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  /*
+   * A job belongs to the tab it was started in and ends when that tab is closed or left.
+   * The tab id sits in sessionStorage: it survives page changes in the tab, not closing it.
+   */
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2);
+  const TAB = (() => {
+    try {
+      const id = sessionStorage.getItem('wph_tab') || newId();
+      sessionStorage.setItem('wph_tab', id);
+      return id;
+    } catch (_) { return newId(); }
+  })();
+  const BEAT_MAX = 60 * 1000;      // longest page change we allow before the job counts as abandoned
+  const myJob = () => { const j = getJob(); return j && j.tab === TAB ? j : null; };
+  const startJob = (step, settings) => {
+    GM_setValue(K_BEAT, Date.now());
+    setJob({ id: newId(), tab: TAB, step, settings, started: Date.now() });
+  };
+  let runId = null;                // id of the job the runner is working on now
+  const stopped = () => { const j = myJob(); return !!runId && !(j && j.id === runId); };
+
+  const sleep = async (ms) => {
+    await new Promise((r) => setTimeout(r, ms));
+    if (stopped()) throw new Error('stopped');
+  };
 
   /* ------------------------------------------------------------------ *
    * Date helpers
@@ -144,7 +170,7 @@
   async function waitFor(fn, what, timeout = 20000, every = 250) {
     const end = Date.now() + timeout;
     while (Date.now() < end) {
-      if (!getJob()) throw new Error('stopped');
+      if (stopped()) throw new Error('stopped');
       try { const r = fn(); if (r) return r; } catch (_) { /* keep waiting */ }
       await sleep(every);
     }
@@ -454,9 +480,13 @@
 
   /** Open a fee row's edit dialog, set dates, click Update Slab. */
   async function editFeeRow(tableIdx, rowIdx, name, start, end, amount) {
-    const tables = feeTables();
-    const row = tables[tableIdx] && tables[tableIdx][rowIdx];
-    if (!row) { log(`Fees: ${name} row not found, skipped.`); return; }
+    // The table reloads after each save, so give the row time to appear. A missing row is an error:
+    // going on would report "All done" for a batch with a wrong fee.
+    const row = await waitFor(() => (feeTables()[tableIdx] || [])[rowIdx], `${name} in the fees table`, 10000).catch(() => null);
+    if (!row) {
+      if (stopped()) throw new Error('stopped');
+      throw new Error(`Fees: ${name} was not found, so its fee was NOT set. Add or fix that row by hand, then press Start on this page to finish the rest.`);
+    }
     const btn = editButtonIn(row);
     if (!btn) throw new Error(`Fees: edit (pen) button not found for ${name}.`);
     row.scrollIntoView({ block: 'center' });
@@ -581,6 +611,7 @@
     if (!code) throw new Error('Copied link has no code after the last “/”: ' + link);
     const url = WHATSAPP_PREFIX + encodeURIComponent(code);
     log(`Link: ${link} → code ${code}. Opening WhatsApp in a new tab…`);
+    finishing = true;              // this tab change is ours: do not treat it as leaving the job
     if (typeof GM_openInTab === 'function') GM_openInTab(url, { active: true, insert: true });
     else window.open(url, '_blank');
   }
@@ -588,6 +619,9 @@
   /* ------------------------------------------------------------------ *
    * Steps
    * ------------------------------------------------------------------ */
+  const LOGIN_FAILED = 'Login did not go through. It was tried once and will not be tried again. ' +
+    'Sign in by hand (click into the password box first), then press Start.';
+
   async function stepLogin(s) {
     log('Logging in…');
     const email = await waitFor(() => [...document.querySelectorAll('input[type=email], input[name*=email i], input[type=text]')].find(visible), 'email field');
@@ -597,7 +631,13 @@
     if (!pass.value && s.password) setInputValue(pass, s.password);
     const btn = await waitFor(() => findClickable('Login to Dashboard', 'button, input[type=submit], a'), 'Login button');
     btn.click();
-    log('Login clicked. If the page stays on Login, click into the password box once (browsers hide saved passwords until you interact), or enter them in “Login (optional)”.');
+    log('Login clicked. Waiting for the portal…');
+    // A successful login leaves this page. Still here after 20 s: it failed, so stop instead of trying again.
+    for (let i = 0; i < 40; i++) {
+      await sleep(500);
+      if (![...document.querySelectorAll('input[type=password]')].some(visible)) return;
+    }
+    throw new Error(LOGIN_FAILED);
   }
 
   async function stepOpenCreateBatch() {
@@ -814,10 +854,11 @@
     await waitFor(() => feeTables().some((t) => t.length), 'Fees tables (Fresher / Reviewer)', 15000);
     await sleep(800);
     const names = ['Fresher', 'Reviewer'];
-    for (let t = 0; t < feeTables().length; t++) {
+    const tableCount = Math.max(names.length, feeTables().length); // both tables are required
+    for (let t = 0; t < tableCount; t++) {
       await editFeeRow(t, 1, `${names[t] || 'Table ' + (t + 1)} row 2`, d.feeDayStart, d.feeDayEnd, t === 0 ? s.lateFee : s.reviewerFee);
     }
-    for (let t = 0; t < feeTables().length; t++) {
+    for (let t = 0; t < tableCount; t++) {
       await editFeeRow(t, 0, `${names[t] || 'Table ' + (t + 1)} row 1`, null, d.feeEarlyEnd, t === 0 ? s.classFee : s.reviewerFee);
     }
     log('Fees updated.');
@@ -852,16 +893,43 @@
    * Runner: works out the next step from the page we are on
    * ------------------------------------------------------------------ */
   let running = false;
+  let finishing = false;   // the WhatsApp tab is being opened as the last step
+  let leaving = false;     // this page is being replaced by the next one (not a tab change)
+
+  function endJob(why) {
+    setJob(null);
+    setStatus('Stopped');
+    log(why);
+  }
+
+  /** On page load: drop a job left behind by a closed tab. */
+  function endAbandonedJob() {
+    const job = getJob();
+    if (!job) return;
+    const fresh = Date.now() - GM_getValue(K_BEAT, 0) < BEAT_MAX;
+    if (job.tab === TAB && fresh) return;
+    if (job.tab !== TAB && fresh && document.hidden) return; // opened in the background; the job's own tab is still in front
+    endJob('The previous job was ended because its portal tab was closed or left. Press Start to begin again.');
+  }
+
+  function onHidden() {
+    if (!document.hidden || leaving || finishing || !myJob()) return;
+    endJob('■ Stopped: you left the portal tab. Check what was already done on the portal before you press Start again.');
+  }
 
   async function resume() {
-    const job = getJob();
+    const job = myJob();
     if (!job || running) return;
+    if (document.hidden) { onHidden(); return; }
     running = true;
+    runId = job.id;
     const s = Object.assign({}, DEFAULTS, job.settings);
     const path = location.pathname;
     try {
       const loginBox = [...document.querySelectorAll('input[type=password]')].some(visible);
       if (/\/login/i.test(path) || loginBox) {
+        if (job.loginTried) throw new Error(LOGIN_FAILED); // back on the login page after trying
+        setJob({ ...job, loginTried: true });
         await stepLogin(s);
       } else if (/\/scheduleInstructorBatch/i.test(path)) {
         if (job.step === 'submitted') { log('Waiting for the new batch page…'); }
@@ -882,14 +950,19 @@
         log('Waiting… (step: ' + job.step + ')');
       }
     } catch (e) {
-      if (e.message !== 'stopped') {
+      if (e.message !== 'stopped' && !stopped()) {
         log('❌ ' + e.message);
         log('Stopped. Finish this step by hand, or fix the form and press Start again.');
         setJob(null);
         setStatus('Error');
-      }
+      } else if (!getJob()) setStatus('Stopped');
     } finally {
+      const done = runId;
       running = false;
+      finishing = false;
+      runId = null;
+      const next = myJob();
+      if (next && next.id !== done) setTimeout(resume, 0); // Stop, then Start again while the old run was ending
     }
   }
 
@@ -936,7 +1009,7 @@
 #${PANEL_ID} .go{background:#2a9d8f;color:#fff}#${PANEL_ID} .stop{background:#e76f51;color:#fff}#${PANEL_ID} .clr{background:#eee;flex:0 0 60px}
 #wph-log{margin-top:8px;height:120px;overflow:auto;white-space:pre-wrap;background:#f7f3f7;border-radius:6px;padding:6px;font:11px/1.35 Consolas,monospace}
 </style>
-<header id="wph-head"><b>⚡ Batch Scheduler <small style="opacity:.7;font-weight:400">v${typeof GM_info !== 'undefined' ? GM_info.script.version : ''}</small></b><span id="wph-status">${getJob() ? 'Running' : 'Ready'}</span></header>
+<header id="wph-head"><b>⚡ Batch Scheduler <small style="opacity:.7;font-weight:400">v${typeof GM_info !== 'undefined' ? GM_info.script.version : ''}</small></b><span id="wph-status">${myJob() ? 'Running' : 'Ready'}</span></header>
 <div class="body">
   <div class="row">
     <div><label>From date</label><input id="wph-from" type="date" min="${tomorrow}" value="${fromDefault}"></div>
@@ -972,7 +1045,7 @@
     document.body.appendChild(wrap);
 
     const $id = (i) => document.getElementById(i);
-    if (GM_getValue('wph_min', false) && !getJob()) wrap.classList.add('min');
+    if (GM_getValue('wph_min', false) && !myJob()) wrap.classList.add('min');
     $id('wph-head').onclick = () => { wrap.classList.toggle('min'); GM_setValue('wph_min', wrap.classList.contains('min')); };
 
     const read = () => ({
@@ -1008,7 +1081,7 @@
       const onEdit = /\/batching/i.test(location.pathname);
       const onBatch = /\/batch\/\d+/i.test(location.pathname);
       const step = onEdit ? 'editing' : onBatch ? 'submitted' : 'start';
-      setJob({ step, settings: st, started: Date.now() });
+      startJob(step, st);
       setStatus('Running');
       log(step === 'start' ? 'Started.' : 'Started: continuing with the batch open on this page.');
       resume();
@@ -1041,7 +1114,7 @@
     if (!ok) { log('Batch from the web page was not started (you chose Cancel).'); return; }
     saveSettings(st);
     GM_setValue(K_LOG, []);
-    setJob({ step: 'start', settings: st, started: Date.now() });
+    startJob('start', st);
     // Refresh the panel so it shows the values from the web page.
     const old = document.getElementById(PANEL_ID);
     if (old) old.remove();
@@ -1051,6 +1124,7 @@
   }
 
   function main() {
+    endAbandonedJob();
     buildPanel();
     handleIncoming();
     resume();
@@ -1059,8 +1133,12 @@
   else setTimeout(main, 300);
   // The edit page uses #/hash routes, and some pages swap content without reloading.
   window.addEventListener('hashchange', () => setTimeout(resume, 600));
+  window.addEventListener('pagehide', () => { leaving = true; });   // comes before visibilitychange when the page changes
+  window.addEventListener('pageshow', () => { leaving = false; });
+  document.addEventListener('visibilitychange', onHidden);
   let lastPath = location.pathname;
   setInterval(() => {
+    if (myJob()) GM_setValue(K_BEAT, Date.now());
     if (!document.body) return;
     if (!document.getElementById(PANEL_ID)) buildPanel();
     if (location.pathname !== lastPath) { lastPath = location.pathname; setTimeout(resume, 800); }

@@ -1,9 +1,11 @@
+import { isLockedMonth } from "./healing-report.js";
+
 const HEALERS = new Set(["Namita Kothari", "Mamta Harlalka", "Smarita Sen", "Pinky Jain", "Ashalata Besi"]);
 const RATES = new Set([0, 800, 1000]);
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost({ request, env, data }) {
   if (!env.HEALING_DB) return json({ error: "Database is not configured." }, 503);
-  const submittedBy = request.headers.get("Cf-Access-Authenticated-User-Email")?.trim().toLowerCase();
+  const submittedBy = data.userEmail;
   if (!submittedBy) return json({ error: "Sign in through the authorized Cloudflare Access account." }, 401);
   let body;
   try { body = await request.json(); } catch { return json({ error: "Invalid JSON." }, 400); }
@@ -20,6 +22,9 @@ export async function onRequestPost({ request, env }) {
   if (!patient || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isInteger(count) || count < 1 || count > 10 ||
       !(RATES.has(rate) || (rate > 0 && rate <= 100000 && body.customRate === true))) {
     return json({ error: "Check the patient, date, healing count, and rate." }, 400);
+  }
+  if (isLockedMonth(date.slice(0, 4), date.slice(5, 7))) {
+    return json({ error: "This month is locked. Entries can only be added for the current and previous month." }, 403);
   }
   try {
     const duplicate = await env.HEALING_DB.prepare(

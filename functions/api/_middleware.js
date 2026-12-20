@@ -1,0 +1,70 @@
+// Runs before every /api/* function. The sign-in is proved by the token Cloudflare Access signs
+// for each request, never by the plain email header, which anyone can send.
+// Needs two Pages variables: TEAM_DOMAIN (https://<team>.cloudflareaccess.com) and
+// POLICY_AUD (the Access application's AUD tag; separate several with commas).
+export async function onRequest(context) {
+  const { request, env, data, next } = context;
+  data.userEmail = "";
+  const issuer = teamUrl(env.TEAM_DOMAIN);
+  const audiences = String(env.POLICY_AUD ?? "").split(",").map((tag) => tag.trim()).filter(Boolean);
+  if (!issuer || !audiences.length) return refuse("Sign-in checking is not set up. Add TEAM_DOMAIN and POLICY_AUD in the Cloudflare Pages settings.", 503);
+  const token = request.headers.get("Cf-Access-Jwt-Assertion");
+  if (!token) return refuse("Sign in through Cloudflare Access.", 401);
+  try {
+    data.userEmail = await verifyToken(token, (kid) => findKey(issuer, kid), issuer, audiences);
+  } catch (error) {
+    console.error("Rejected a sign-in token.", error);
+    return refuse("Your sign-in could not be verified. Sign in again.", 401);
+  }
+  return next();
+}
+
+/** Returns the signed-in email, or throws when anything about the token is wrong. */
+export async function verifyToken(token, getKey, issuer, audiences, now = Date.now() / 1000) {
+  const parts = token.split(".");
+  if (parts.length !== 3) throw new Error("Malformed token.");
+  const header = decodeJson(parts[0]);
+  if (header.alg !== "RS256") throw new Error("Unexpected signing method.");
+  const jwk = await getKey(header.kid);
+  if (!jwk) throw new Error("Unknown signing key.");
+  const algorithm = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
+  const key = await crypto.subtle.importKey("jwk", { kty: jwk.kty, n: jwk.n, e: jwk.e }, algorithm, false, ["verify"]);
+  const signed = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
+  if (!(await crypto.subtle.verify(algorithm, key, decodeBytes(parts[2]), signed))) throw new Error("Bad signature.");
+  const claims = decodeJson(parts[1]);
+  if (claims.iss !== issuer) throw new Error("Wrong team.");
+  if (![].concat(claims.aud ?? []).some((tag) => audiences.includes(tag))) throw new Error("Wrong application.");
+  if (!(claims.exp > now)) throw new Error("Expired token.");
+  if (claims.nbf !== undefined && !(claims.nbf <= now + 60)) throw new Error("Token is not valid yet.");
+  const email = typeof claims.email === "string" ? claims.email.trim().toLowerCase() : "";
+  if (!email) throw new Error("No email in the token.");
+  return email;
+}
+
+// Cloudflare changes its signing keys every few weeks, so they are fetched, not stored in the code.
+let keyCache = { issuer: "", keys: [], fetched: 0 };
+async function findKey(issuer, kid) {
+  const age = Date.now() - keyCache.fetched;
+  const known = keyCache.issuer === issuer ? keyCache.keys.find((key) => key.kid === kid) : undefined;
+  if (known && age < 60 * 60 * 1000) return known;
+  if (keyCache.issuer === issuer && !known && age < 30 * 1000) return undefined; // made-up key ids must not cause endless fetches
+  const response = await fetch(`${issuer}/cdn-cgi/access/certs`);
+  if (!response.ok) throw new Error("Could not load the signing keys.");
+  keyCache = { issuer, keys: (await response.json()).keys ?? [], fetched: Date.now() };
+  return keyCache.keys.find((key) => key.kid === kid);
+}
+
+function teamUrl(value) {
+  const host = String(value ?? "").trim().replace(/^https:\/\//i, "").replace(/\/+$/, "").toLowerCase();
+  return /^[a-z0-9-]+\.cloudflareaccess\.com$/.test(host) ? `https://${host}` : "";
+}
+function decodeBytes(text) {
+  return Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (char) => char.charCodeAt(0));
+}
+function decodeJson(text) { return JSON.parse(new TextDecoder().decode(decodeBytes(text))); }
+function refuse(error, status) {
+  return new Response(JSON.stringify({ authenticated: false, error }), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+  });
+}
