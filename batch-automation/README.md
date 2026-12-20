@@ -30,8 +30,10 @@ Progress is shown in the log box. **Stop** halts it at any time.
 `batch-scheduler.html` (linked from Centre Related Work) is the same form as a full page, in the style
 of the Healing Entry page. Fill it and press **Open portal & schedule**: the Organiser Portal opens in a
 new tab with the details in its address, the script shows a summary, and after you press **OK** it runs
-all the steps above. The page only works in a browser that has this script (v1.4.0 or newer) installed.
+all the steps above. The page only works in a browser that has this script (v1.5.0 or newer) installed.
 It remembers your fees, venue and place for next time; **Reset to defaults** clears them.
+When the page opens it checks that the script is installed; if not, it opens the manual steps
+(`batch-help.html#manual`) in a new tab.
 
 `batch-help.html` explains the setup, how the form works, and the full manual steps (with example dates,
 times and default values) for when the script cannot be used.
@@ -42,13 +44,14 @@ Installing Tampermonkey alone does nothing; the form only appears after the scri
 This repository is private, so there is no one-click install link: copy and paste the script once.
 
 ### Step 1: Install Tampermonkey
-Add the **Tampermonkey** extension from Edge Add-ons (or the Chrome Web Store).
+Go to **https://www.tampermonkey.net/** and click the download / install button for your browser
+(Microsoft Edge or Chrome). It takes you to Edge Add-ons or the Chrome Web Store: click **Get** / **Add to Chrome**.
 
 ### Step 2: Copy the script
 1. Open github.com and go to the **lwksbr** repository.
-2. Switch the branch drop-down (top left, says "main") to the branch that has this folder
-   (**claude/laughing-bardeen-wt2whg** until it is merged into main).
-3. Open the folder **batch-automation**, then the file **wph-batch-scheduler.user.js**.
+2. Make sure the branch drop-down (top left) says **main**.
+3. Open the folder **batch-automation**, then the file **wph-batch-scheduler.user.js**
+   (direct link: https://github.com/lwksbr/lwksbr/blob/main/batch-automation/wph-batch-scheduler.user.js).
 4. Click the **Copy raw file** button (two overlapping squares, top right of the file).
 
 ### Step 3: Paste it into Tampermonkey

@@ -24,6 +24,8 @@
     code,.val{font-family:Consolas,ui-monospace,monospace;background:#f4eef9;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:14px;white-space:nowrap}
     .example{padding:12px 14px;background:#eff8e9;border:1px solid #cfe3c3;border-radius:10px;margin-top:10px}
     .warn{padding:12px 14px;background:#fff7e6;border:1px solid #f0dcae;border-radius:10px;margin-top:14px}
+    .date-pick{display:flex;gap:14px;flex-wrap:wrap;margin:10px 0 4px}.date-pick .field{display:flex;flex-direction:column;gap:5px;flex:1;min-width:180px}.date-pick label{font-weight:650;font-size:14px}.date-pick input{padding:10px 12px;border:1px solid #cfc1dd;border-radius:9px;font:inherit;color:var(--ink)}
+    .hidden{display:none!important}
     @media(max-width:600px){header{padding:22px 16px}.card{padding:17px}table{font-size:14px}}
   </style>
 </head>
@@ -38,7 +40,11 @@
         <a class="button" href="https://github.com/lwksbr/lwksbr/blob/main/batch-automation/README.md" target="_blank" rel="noopener">Open the Tampermonkey setup guide (README)</a>
         <a class="button secondary" href="batch-scheduler.html">Open Batch Scheduler</a>
       </div>
-      <div class="note"><strong>In short:</strong> install Tampermonkey from Edge Add-ons → copy the script file <code>batch-automation/wph-batch-scheduler.user.js</code> from GitHub → in Tampermonkey choose <em>Create a new script</em>, paste it and save → in <code>edge://extensions</code> turn on <em>Developer mode</em> and Tampermonkey's <em>Allow user scripts</em>. Open the Organiser Portal: a purple <strong>Batch Scheduler</strong> box appears at the bottom right when it is working.</div>
+      <p>The script to paste into Tampermonkey (open it, then click <strong>Copy raw file</strong>, the two overlapping squares at the top right):</p>
+      <div class="actions">
+        <a class="button" href="https://github.com/lwksbr/lwksbr/blob/main/batch-automation/wph-batch-scheduler.user.js" target="_blank" rel="noopener">Open the script file (wph-batch-scheduler.user.js)</a>
+      </div>
+      <div class="note"><strong>In short:</strong> install Tampermonkey from <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener">tampermonkey.net</a> (or Edge Add-ons) → copy the script file <code>batch-automation/wph-batch-scheduler.user.js</code> from GitHub → in Tampermonkey choose <em>Create a new script</em>, paste it and save → in <code>edge://extensions</code> turn on <em>Developer mode</em> and Tampermonkey's <em>Allow user scripts</em>. Open the Organiser Portal: a purple <strong>Batch Scheduler</strong> box appears at the bottom right when it is working.</div>
       <p class="summary-line">The GitHub repository is private, so you need to be signed in to GitHub with access to it to open the guide.</p>
     </section>
 
@@ -77,31 +83,29 @@
       </ol>
 
       <div class="note"><strong>If it stops with ❌:</strong> the log says which step failed. Finish that step by hand (see the step-by-step guide below), then either finish the rest by hand, or open the batch's <strong>Edit Batch Details</strong> page and press <strong>▶ Start</strong> in the Batch Scheduler box. On a batch page it carries on with that batch instead of creating a new one. <strong>■ Stop</strong> halts it at any time.</div>
-      <div class="warn"><strong>Nothing happens when the portal opens?</strong> Tampermonkey or the script is not set up in this browser, or the script is older than v1.4.0 (the version shows in the purple box's title). Set it up with the guide above, or schedule the batch by hand below.</div>
+      <div class="warn"><strong>Nothing happens when the portal opens?</strong> Tampermonkey or the script is not set up in this browser, or the script is older than v1.5.0 (the version shows in the purple box's title). Set it up with the guide above, or schedule the batch by hand below.</div>
     </details>
 
-    <details class="card">
-      <summary><div><h2>If the link or Tampermonkey does not work: schedule a batch by hand</h2><p class="summary-line">Exact steps in the Organiser Portal, with example dates, times and the default values.</p></div></summary>
+    <details class="card" id="manual">
+      <summary><div><h2>If the link or Tampermonkey does not work: schedule a batch by hand</h2><p class="summary-line">Exact steps in the Organiser Portal, with the dates, times and default values to enter.</p></div></summary>
 
-      <div class="example"><strong>Example used in these steps:</strong> a <strong>Basic Pranic Healing</strong> class on <strong>24 and 25 December 2026</strong>.<br>From date = <span class="val">24 Dec 2026</span>, To date = <span class="val">25 Dec 2026</span>. Replace these with your own class dates.</div>
+      <p>Organiser Portal: <a href="https://organisers.worldpranichealing.com/" target="_blank" rel="noopener">https://organisers.worldpranichealing.com/</a></p>
 
-      <h3>Quick reference (example: From 24 Dec, To 25 Dec 2026)</h3>
-      <table>
-        <tr><th>Field</th><th>Rule</th><th>Example value</th></tr>
-        <tr><td>Offline Registration End</td><td>To date, 11:59 PM</td><td><span class="val">25 Dec 2026 11:59 PM</span></td></tr>
-        <tr><td>Online Registration End</td><td>From date, 09:00 AM</td><td><span class="val">24 Dec 2026 09:00 AM</span></td></tr>
-        <tr><td>Fresher row 2</td><td>To date 12:00 AM to 11:59 PM · late fee</td><td><span class="val">25 Dec 2026 12:00 AM</span> → <span class="val">25 Dec 2026 11:59 PM</span> · 8500</td></tr>
-        <tr><td>Reviewer row 2</td><td>To date 12:00 AM to 11:59 PM · reviewer fee</td><td><span class="val">25 Dec 2026 12:00 AM</span> → <span class="val">25 Dec 2026 11:59 PM</span> · 2000</td></tr>
-        <tr><td>Fresher row 1</td><td>Start unchanged · end the day before To, 11:59 PM · class fee</td><td>end <span class="val">24 Dec 2026 11:59 PM</span> · 7500</td></tr>
-        <tr><td>Reviewer row 1</td><td>Start unchanged · end the day before To, 11:59 PM · reviewer fee</td><td>end <span class="val">24 Dec 2026 11:59 PM</span> · 2000</td></tr>
-      </table>
+      <div class="date-pick">
+        <div class="field"><label for="mFrom">From date</label><input id="mFrom" type="date"></div>
+        <div class="field"><label for="mTo">To date</label><input id="mTo" type="date"></div>
+      </div>
+      <p class="summary-line">Choose your class dates; every date and time in the steps below updates to match. From starts as tomorrow (India time) and To as the day after From.</p>
+      <div id="dateWarn" class="warn hidden"></div>
+
+      <div class="example"><strong>Your class:</strong> From <span class="val" data-v="fromNice"></span> to <span class="val" data-v="toNice"></span>. Default fees: class <span class="val">7500</span>, late registration <span class="val">8500</span>, reviewer <span class="val">2000</span> (use your own if they are different).</div>
 
       <h3>Part A: Create the batch</h3>
       <ol>
         <li>Open <a href="https://organisers.worldpranichealing.com/" target="_blank" rel="noopener">organisers.worldpranichealing.com</a> and press <strong>Login to Dashboard</strong> (your saved email and password fill in by themselves).</li>
         <li>In the left menu, click <strong>Create Batch</strong>.</li>
         <li>Click <strong>Schedule batch as a Instructor</strong> (the orange box).</li>
-        <li><strong>Date:</strong> in the first box choose <span class="val">24/12/2026</span>; in the box after <strong>To</strong> choose <span class="val">25/12/2026</span> (the next day). Do not use today's date.</li>
+        <li><strong>Date:</strong> in the first box choose <span class="val" data-v="fromSlash"></span>; in the box after <strong>To</strong> choose <span class="val" data-v="toSlash"></span>. Do not use today's date.</li>
         <li><strong>Course:</strong> choose <strong>Basic Pranic Healing</strong> (or <strong>Advanced Pranic Healing</strong>).</li>
         <li><strong>Place:</strong> first box <strong>India</strong>, second box <strong>Assam</strong>. Click the third box, type <span class="val">Guwahati</span> and choose the first option, <strong>Guwahati</strong> (not North Guwahati).</li>
         <li><strong>Town:</strong> type <span class="val">Guwahati</span>.</li>
@@ -118,11 +122,11 @@
       </ol>
 
       <h3>Part C: Registration</h3>
-      <p>The date-time boxes open a green calendar, then a clock for hours, then a clock for minutes. Press <strong>OK</strong> after each one.</p>
+      <p>The date-time boxes open a green calendar, then a clock for hours, then a clock for minutes. Press <strong>OK</strong> after each one. If the calendar shows a different month, use its arrows first.</p>
       <ol>
         <li>Click the <strong>Registration</strong> tab.</li>
-        <li><strong>Offline Registration End DateTime</strong> → <span class="val">25 Dec 2026 11:59 PM</span>: click the box, choose <strong>25</strong> → OK; choose <strong>PM</strong> and hour <strong>11</strong> → OK; choose minute <strong>59</strong> → OK.</li>
-        <li><strong>Online Registration End DateTime</strong> → <span class="val">24 Dec 2026 09:00 AM</span>: click the box, choose <strong>24</strong> → OK; choose <strong>AM</strong> and hour <strong>9</strong> → OK; choose minute <strong>0</strong> → OK.</li>
+        <li><strong>Offline Registration End DateTime</strong> → <span class="val" data-v="offline"></span>: click the box, choose <strong data-v="toDay"></strong> → OK; choose <strong>PM</strong> and hour <strong>11</strong> → OK; choose minute <strong>59</strong> → OK.</li>
+        <li><strong>Online Registration End DateTime</strong> → <span class="val" data-v="online"></span>: click the box, choose <strong data-v="fromDay"></strong> → OK; choose <strong>AM</strong> and hour <strong>9</strong> → OK; choose minute <strong>0</strong> → OK.</li>
         <li>Check both boxes show exactly those values, then click <strong>Update</strong>.</li>
       </ol>
 
@@ -130,11 +134,10 @@
       <p>Click the <strong>Accounting</strong> tab. There are two tables, <strong>Fresher</strong> and <strong>Reviewer</strong>, each with two rows. Edit a row with its blue <strong>pen</strong> button; the <strong>Update Fee</strong> box opens. Set the values, set <strong>Fees Amount</strong> and <strong>Minimum Registration Amount</strong> to the same number, then click <strong>Update Slab</strong>.</p>
       <div class="warn"><strong>Do the rows in this order:</strong> Fresher row 2, Reviewer row 2, then Fresher row 1, Reviewer row 1. Changing row 1 first can make the two slabs overlap and the portal may refuse it.</div>
       <ol>
-        <li><strong>Fresher, row 2</strong>: Start Date <span class="val">25 Dec 2026 12:00 AM</span> (choose 25 → OK; AM, hour 12 → OK; minute 0 → OK) · End Date <span class="val">25 Dec 2026 11:59 PM</span> · Fees Amount <span class="val">8500</span> · Minimum Registration Amount <span class="val">8500</span> → <strong>Update Slab</strong>.</li>
-        <li><strong>Reviewer, row 2</strong>: Start Date <span class="val">25 Dec 2026 12:00 AM</span> · End Date <span class="val">25 Dec 2026 11:59 PM</span> · Fees Amount <span class="val">2000</span> · Minimum Registration Amount <span class="val">2000</span> → <strong>Update Slab</strong>.</li>
-        <li><strong>Fresher, row 1</strong>: leave Start Date as it is · End Date <span class="val">24 Dec 2026 11:59 PM</span> · Fees Amount <span class="val">7500</span> · Minimum Registration Amount <span class="val">7500</span> → <strong>Update Slab</strong>.</li>
-        <li><strong>Reviewer, row 1</strong>: leave Start Date as it is · End Date <span class="val">24 Dec 2026 11:59 PM</span> · Fees Amount <span class="val">2000</span> · Minimum Registration Amount <span class="val">2000</span> → <strong>Update Slab</strong>.</li>
-        <li>Check the tables now read: Fresher <em>… → 24 Dec 2026 11:59 PM, 7500</em> and <em>25 Dec 2026 12:00 AM → 25 Dec 2026 11:59 PM, 8500</em>; Reviewer the same dates with <em>2000</em> in both rows.</li>
+        <li><strong>Fresher, row 2</strong>: Start Date <span class="val" data-v="row2Start"></span> (choose <span data-v="toDay"></span> → OK; AM, hour 12 → OK; minute 0 → OK) · End Date <span class="val" data-v="row2End"></span> · Fees Amount <span class="val">8500</span> · Minimum Registration Amount <span class="val">8500</span> → <strong>Update Slab</strong>.</li>
+        <li><strong>Reviewer, row 2</strong>: Start Date <span class="val" data-v="row2Start"></span> · End Date <span class="val" data-v="row2End"></span> · Fees Amount <span class="val">2000</span> · Minimum Registration Amount <span class="val">2000</span> → <strong>Update Slab</strong>.</li>
+        <li><strong>Fresher, row 1</strong>: leave Start Date as it is · End Date <span class="val" data-v="row1End"></span> (choose <span data-v="beforeToDay"></span> → OK; PM, hour 11 → OK; minute 59 → OK) · Fees Amount <span class="val">7500</span> · Minimum Registration Amount <span class="val">7500</span> → <strong>Update Slab</strong>.</li>
+        <li><strong>Reviewer, row 1</strong>: leave Start Date as it is · End Date <span class="val" data-v="row1End"></span> · Fees Amount <span class="val">2000</span> · Minimum Registration Amount <span class="val">2000</span> → <strong>Update Slab</strong>.</li>
       </ol>
 
       <h3>Part E: Control</h3>
@@ -142,6 +145,19 @@
         <li>Click the <strong>Control</strong> tab.</li>
         <li>Make sure all five switches are <strong>on</strong> (green): <strong>Show In Schedule</strong>, <strong>Is Public</strong>, <strong>Online Registration</strong>, <strong>Offline Registration</strong>, <strong>Is Eligibility Strict</strong>.</li>
       </ol>
+
+      <h3>Summary: check everything again</h3>
+      <p>Go back through the <strong>Registration</strong>, <strong>Accounting</strong> and <strong>Control</strong> tabs and check that the portal shows exactly these values for From <span data-v="fromNice"></span>, To <span data-v="toNice"></span>:</p>
+      <table>
+        <tr><th>Field</th><th>Rule</th><th>Value to see</th></tr>
+        <tr><td>Offline Registration End</td><td>To date, 11:59 PM</td><td><span class="val" data-v="offline"></span></td></tr>
+        <tr><td>Online Registration End</td><td>From date, 09:00 AM</td><td><span class="val" data-v="online"></span></td></tr>
+        <tr><td>Fresher row 2</td><td>To date 12:00 AM to 11:59 PM · late fee</td><td><span class="val" data-v="row2Start"></span> → <span class="val" data-v="row2End"></span> · 8500</td></tr>
+        <tr><td>Reviewer row 2</td><td>To date 12:00 AM to 11:59 PM · reviewer fee</td><td><span class="val" data-v="row2Start"></span> → <span class="val" data-v="row2End"></span> · 2000</td></tr>
+        <tr><td>Fresher row 1</td><td>Start unchanged · end the day before To, 11:59 PM · class fee</td><td>end <span class="val" data-v="row1End"></span> · 7500</td></tr>
+        <tr><td>Reviewer row 1</td><td>Start unchanged · end the day before To, 11:59 PM · reviewer fee</td><td>end <span class="val" data-v="row1End"></span> · 2000</td></tr>
+        <tr><td>Control</td><td>All five switches</td><td>All on (green)</td></tr>
+      </table>
 
       <h3>Part F: Send the class link on WhatsApp</h3>
       <ol>
@@ -167,5 +183,41 @@
     </section>
   </main>
   <footer>Lightworkers Brahmaputra</footer>
+  <script>
+    const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const pad=n=>String(n).padStart(2,'0');
+    const todayIST=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
+    const parseISO=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d);};
+    const toISO=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+    const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x;};
+    const nice=d=>`${pad(d.getDate())} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+    const slash=d=>`${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()}`;
+    const mFrom=document.getElementById('mFrom'),mTo=document.getElementById('mTo'),warn=document.getElementById('dateWarn');
+    let toTouched=false;
+    function render(){
+      if(!mFrom.value||!mTo.value)return;
+      const from=parseISO(mFrom.value),to=parseISO(mTo.value),before=addDays(to,-1);
+      const v={fromNice:nice(from),toNice:nice(to),fromSlash:slash(from),toSlash:slash(to),
+        fromDay:String(from.getDate()),toDay:String(to.getDate()),beforeToDay:String(before.getDate()),
+        offline:`${nice(to)} 11:59 PM`,online:`${nice(from)} 09:00 AM`,
+        row2Start:`${nice(to)} 12:00 AM`,row2End:`${nice(to)} 11:59 PM`,row1End:`${nice(before)} 11:59 PM`};
+      document.querySelectorAll('[data-v]').forEach(el=>{el.textContent=v[el.dataset.v]??'';});
+      const t=todayIST();let msg='';
+      if(mFrom.value<=t)msg='From date must be after today (India time). The portal will not accept today or a past date.';
+      else if(mTo.value<mFrom.value)msg='To date is before From date.';
+      warn.textContent=msg;warn.classList.toggle('hidden',!msg);
+    }
+    const tomorrow=toISO(addDays(parseISO(todayIST()),1));
+    mFrom.min=tomorrow;mFrom.value=tomorrow;mTo.value=toISO(addDays(parseISO(tomorrow),1));
+    mFrom.addEventListener('change',()=>{if(!toTouched&&mFrom.value)mTo.value=toISO(addDays(parseISO(mFrom.value),1));render();});
+    mTo.addEventListener('change',()=>{toTouched=true;render();});
+    render();
+    // Open a section named in the address, e.g. batch-help.html#manual
+    function openFromHash(){
+      const el=location.hash&&document.getElementById(location.hash.slice(1));
+      if(el&&el.tagName==='DETAILS'){el.open=true;setTimeout(()=>el.scrollIntoView({behavior:'smooth',block:'start'}),50);}
+    }
+    openFromHash();window.addEventListener('hashchange',openFromHash);
+  </script>
 </body>
 </html>

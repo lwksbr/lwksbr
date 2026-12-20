@@ -16,7 +16,8 @@ details.more .grid{margin-top:12px}
 <body>
 <header class="top"><div><div class="eyebrow">Lightworkers Brahmaputra</div><h1>Batch scheduler</h1><div>Fill the form, then the Organiser Portal opens and schedules the batch</div></div></header>
 <main>
-<div id="status" class="status">Needs the <strong>WPHF Batch Scheduler</strong> Tampermonkey script (v1.4.0 or newer) in this browser. New here, or it is not working? <a href="batch-help.html">Read the help guide</a>.</div>
+<div id="status" class="status">Needs the <strong>WPHF Batch Scheduler</strong> Tampermonkey script (v1.5.0 or newer) in this browser. New here, or it is not working? <a href="batch-help.html">Read the help guide</a>.</div>
+<div id="noScript" class="status error hidden">Tampermonkey or the <strong>WPHF Batch Scheduler</strong> script (v1.5.0 or newer) was not found in this browser, so this form cannot fill the portal. <span id="tabMsg">The manual steps have been opened in a new tab.</span> <a href="batch-help.html#manual" target="_blank" rel="noopener">Open the manual steps</a>. To set up the script, see <a href="batch-help.html">the help guide</a>.</div>
 <form class="card" id="batchForm" novalidate>
 <div class="grid">
 <div class="field"><label for="fromDate">From date</label><input id="fromDate" type="date" required><span class="help">Must be after today (India time).</span></div>
@@ -112,5 +113,21 @@ form.addEventListener('submit',event=>{
   statusBox.textContent='Organiser Portal opened in a new tab. Confirm the summary there and the script schedules the batch. Its progress shows in the Batch Scheduler box on the portal.';
 });
 fill(read());
+
+// Is the Tampermonkey script installed? It marks this page with data-wph-script.
+(function checkScript(){
+  const found=()=>document.documentElement.getAttribute('data-wph-script');
+  const ok=v=>{statusBox.className='status success';statusBox.innerHTML='';statusBox.append(`Tampermonkey script found (v${v}). Fill the form and press the button. `);const a=document.createElement('a');a.href='batch-help.html';a.textContent='Help guide';statusBox.append(a);};
+  if(found()){ok(found());return;}
+  let done=false;
+  document.addEventListener('wph-script-ready',()=>{if(!done&&found()){done=true;ok(found());}});
+  setTimeout(()=>{
+    if(done||found()){if(!done)ok(found());return;}
+    done=true;
+    $('noScript').classList.remove('hidden');
+    const tab=window.open('batch-help.html#manual','_blank');
+    $('tabMsg').textContent=tab?'The manual steps have been opened in a new tab.':'Your browser blocked the new tab; use this link:';
+  },2000);
+})();
 </script>
 </body></html>
