@@ -12,7 +12,8 @@ details.more{grid-column:1/-1;border:1px solid var(--line);border-radius:10px;pa
 details.more summary{cursor:pointer;font-weight:650;font-size:14px;color:var(--deep)}
 details.more .grid{margin-top:12px}
 .form-box>summary{cursor:pointer;font-weight:650;color:var(--deep);padding:10px 2px}
-#noScript .actions{margin-top:12px;flex-wrap:wrap}
+#noScript .actions,#askRan .actions{margin-top:12px;flex-wrap:wrap}
+#noScript p{margin:10px 0 0}
 #noScript .button{border-radius:10px;padding:11px 18px;background:var(--deep);color:#fff;font-weight:700;text-decoration:none}
 #noScript .button.secondary{background:#eee6f7;color:var(--deep);border:1px solid var(--line)}
 </style>
@@ -24,7 +25,12 @@ details.more .grid{margin-top:12px}
 <div id="status" class="status">Needs the <strong>WPHF Batch Scheduler</strong> Tampermonkey script (v1.5.0 or newer) in this browser. New here, or it is not working? <a href="batch-help.html">Read the help guide</a>.</div>
 <div id="noScript" class="status error hidden">
 <div>The <strong>WPHF Batch Scheduler</strong> script did not answer on this page, so the form may not be able to fill the portal. Having Tampermonkey is not enough by itself: the script (v1.5.0 or newer) must be pasted into it and switched on, and in Edge <em>Allow user scripts</em> must be on. Then refresh this page.</div>
+<p><strong>Already done?</strong> If Tampermonkey is installed and the <a href="https://github.com/lwksbr/lwksbr/blob/main/batch-automation/wph-batch-scheduler.user.js" target="_blank" rel="noopener">wph-batch-scheduler.user.js</a> code is already in it, try running it once: open <strong>Batch form</strong> below, fill it and press <strong>Open portal &amp; schedule</strong>.</p>
 <div class="actions"><a class="button" href="batch-help.html#manual">Go to the manual steps</a><a class="button secondary" href="batch-help.html">Set up the script</a></div>
+</div>
+<div id="askRan" class="status hidden" role="group" aria-labelledby="askRanText">
+<strong id="askRanText">Did the script run okay on the portal?</strong>
+<div class="actions"><button id="ranYes" type="button">Yes, it ran okay</button><button id="ranNo" type="button" class="secondary">No, it did not</button></div>
 </div>
 <details id="formBox" class="form-box" open><summary>Batch form</summary>
 <form class="card" id="batchForm" novalidate>
@@ -56,6 +62,8 @@ const $=id=>document.getElementById(id), form=$('batchForm'), statusBox=$('statu
 const PORTAL='https://organisers.worldpranichealing.com/';
 const DEFAULTS={course:'Basic Pranic Healing',classFee:'7500',lateFee:'8500',reviewerFee:'2000',venue:'Advika Tower',country:'India',state:'Assam',city:'Guwahati',town:'Guwahati'};
 const savedKey='batchSchedulerDefaults';
+const workedKey='batchSchedulerWorked';   // set once the user says the script ran okay in this browser
+const hasWorked=()=>{try{return localStorage.getItem(workedKey)==='1';}catch{return false;}};
 const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const pad=n=>String(n).padStart(2,'0');
 const todayIST=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
@@ -121,6 +129,20 @@ form.addEventListener('submit',event=>{
   if(!tab){statusBox.className='status error';statusBox.textContent='The browser blocked the new tab. Allow pop-ups for this site and press the button again.';return;}
   statusBox.className='status success';
   statusBox.textContent='Organiser Portal opened in a new tab. Confirm the summary there and the script schedules the batch. Its progress shows in the Batch Scheduler box on the portal.';
+  if(!hasWorked()){$('askRan').classList.remove('hidden');$('askRan').scrollIntoView({block:'center'});}
+});
+$('ranYes').addEventListener('click',()=>{
+  try{localStorage.setItem(workedKey,'1');}catch{}
+  $('askRan').classList.add('hidden');$('noScript').classList.add('hidden');
+  statusBox.className='status success';statusBox.textContent='Good. The script works in this browser, so the setup message will not be shown here again.';
+});
+$('ranNo').addEventListener('click',()=>{
+  $('askRan').classList.add('hidden');
+  // The setup message says the script did not answer, so show it only when that is true.
+  if(!document.documentElement.hasAttribute('data-wph-script')){statusBox.classList.add('hidden');$('noScript').classList.remove('hidden');$('noScript').scrollIntoView({block:'center'});return;}
+  statusBox.className='status error';statusBox.textContent='The script is installed, but it did not finish. Check the message in the Batch Scheduler box on the portal, then see the ';
+  const a=document.createElement('a');a.href='batch-help.html';a.textContent='help guide';statusBox.append(a,'.');
+  statusBox.scrollIntoView({block:'center'});
 });
 fill(read());
 
@@ -133,6 +155,7 @@ function checkScript(){
   // Never leave this page by itself: show the buttons and collapse the form (it can still be opened).
   // If the script answers late, undo that.
   const timer=setTimeout(()=>{
+    if(hasWorked())return;   // the user confirmed the script runs here: no setup message, form stays open
     $('noScript').classList.remove('hidden');statusBox.classList.add('hidden');$('formBox').open=false;
   },2000);
   document.addEventListener('wph-script-ready',()=>{
