@@ -6,6 +6,9 @@ https://organisers.worldpranichealing.com/ and, when you press **Start**, does:
 1. Logs in (if on the login page) using the browser's saved login, or the optional login in the form.
 2. Create Batch → Schedule batch as a Instructor.
 3. Fills From date, To date (From + 1 unless you change it), Course, India / Assam / Guwahati, Town = Guwahati → Submit.
+   - Course is a dropdown with two choices: **Basic Pranic Healing** or **Advanced Pranic Healing**.
+   - From date must be after today in India time (IST): today or a past date is refused before anything
+     runs. The form starts on tomorrow's date.
 4. Edit Batch Details → Contact Details: scrolls to Search Venue, waits a random 2–3 s, types the venue
    (default **Advika Tower**) slowly, picks the first suggestion, waits 1 s, Update.
 5. Registration: Offline Registration End = To date 11:59 PM, Online Registration End = From date 09:00 AM → Update.

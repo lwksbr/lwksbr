@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WPHF Batch Scheduler (Instructor)
 // @namespace    lwksbr.batch-automation
-// @version      1.3.0
+// @version      1.3.1
 // @description  Adds a form to the Organiser Portal and schedules an instructor batch step by step: login, create batch, venue, registration end times, control switches.
 // @match        https://organisers.worldpranichealing.com/*
 // @run-at       document-idle
@@ -20,7 +20,7 @@
    * Settings / state (kept inside Tampermonkey, not in the site's storage)
    * ------------------------------------------------------------------ */
   const DEFAULTS = {
-    fromDate: '',            // yyyy-mm-dd, empty = today
+    fromDate: '',            // yyyy-mm-dd, empty = tomorrow (IST)
     toDate: '',              // yyyy-mm-dd, empty = from + 1
     course: 'Basic Pranic Healing',
     country: 'India',
@@ -34,11 +34,10 @@
     email: '',               // optional: only used if the browser did not autofill
     password: '',
   };
-  const COURSES = [
-    'Basic Pranic Healing', 'Advanced Pranic Healing', 'Pranic Psychotherapy',
-    'Pranic Crystal Healing', 'Arhatic Yoga Preparatory', 'Kriyashakti',
-    'Spiritual Essence of Man', 'Achieving Oneness with the Higher Soul',
-  ];
+  const COURSES = ['Basic Pranic Healing', 'Advanced Pranic Healing'];
+
+  /** Today's date in India (IST), as yyyy-mm-dd, whatever the computer's own time zone. */
+  const todayIST = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
   const K_SETTINGS = 'wph_settings';
   const K_JOB = 'wph_job';
@@ -64,7 +63,7 @@
   const portalDateTime = (d, time) => `${pad(d.getDate())} ${MONTHS[d.getMonth()]} ${d.getFullYear()} ${time}`;
 
   function resolveDates(s) {
-    const from = s.fromDate ? parseISO(s.fromDate) : new Date(new Date().setHours(0, 0, 0, 0));
+    const from = s.fromDate ? parseISO(s.fromDate) : addDays(parseISO(todayIST()), 1);
     const to = s.toDate ? parseISO(s.toDate) : addDays(from, 1);
     return {
       from, to,
@@ -857,7 +856,10 @@
   function buildPanel() {
     if (document.getElementById(PANEL_ID)) return;
     const s = getSettings();
-    const today = toISO(new Date());
+    // Default From: the saved date if it is still after today (IST), otherwise tomorrow.
+    const tomorrow = toISO(addDays(parseISO(todayIST()), 1));
+    const fromDefault = s.fromDate && s.fromDate > todayIST() ? s.fromDate : tomorrow;
+    if (s.fromDate !== fromDefault) s.toDate = '';
     const wrap = document.createElement('div');
     wrap.id = PANEL_ID;
     wrap.innerHTML = `
@@ -880,13 +882,12 @@
 <header id="wph-head"><b>⚡ Batch Scheduler <small style="opacity:.7;font-weight:400">v${typeof GM_info !== 'undefined' ? GM_info.script.version : ''}</small></b><span id="wph-status">${getJob() ? 'Running' : 'Ready'}</span></header>
 <div class="body">
   <div class="row">
-    <div><label>From date</label><input id="wph-from" type="date" value="${s.fromDate || today}"></div>
+    <div><label>From date</label><input id="wph-from" type="date" min="${tomorrow}" value="${fromDefault}"></div>
     <div><label>To date</label><input id="wph-to" type="date" value="${s.toDate || ''}"></div>
   </div>
   <div class="hint" id="wph-datehint"></div>
   <label>Course</label>
-  <input id="wph-course" list="wph-courses" value="${s.course}">
-  <datalist id="wph-courses">${COURSES.map((c) => `<option value="${c}">`).join('')}</datalist>
+  <select id="wph-course">${COURSES.map((c) => `<option${c === s.course ? ' selected' : ''}>${c}</option>`).join('')}</select>
   <label>Venue search</label><input id="wph-venue" value="${s.venue}">
   <div class="row">
     <div><label>Class fee</label><input id="wph-fee1" type="number" min="0" value="${s.classFee}"></div>
@@ -919,7 +920,7 @@
 
     const read = () => ({
       fromDate: $id('wph-from').value, toDate: $id('wph-to').value,
-      course: $id('wph-course').value.trim(), venue: $id('wph-venue').value.trim(),
+      course: $id('wph-course').value, venue: $id('wph-venue').value.trim(),
       classFee: $id('wph-fee1').value.trim(), lateFee: $id('wph-fee2').value.trim(), reviewerFee: $id('wph-fee3').value.trim(),
       country: $id('wph-country').value.trim(), state: $id('wph-state').value.trim(),
       city: $id('wph-city').value.trim(), town: $id('wph-town').value.trim(),
@@ -943,6 +944,9 @@
     $id('wph-go').onclick = () => {
       const st = read();
       if (!st.fromDate) { alert('Please choose a From date.'); return; }
+      if (st.fromDate === todayIST()) { alert('From date cannot be today (IST). Please choose a later date.'); return; }
+      if (st.fromDate < todayIST()) { alert('From date is in the past (IST). Please choose a later date.'); return; }
+      if (!COURSES.includes(st.course)) { alert('Please choose Basic or Advanced Pranic Healing.'); return; }
       if (st.toDate && st.toDate < st.fromDate) { alert('To date is before From date.'); return; }
       if (![st.classFee, st.lateFee, st.reviewerFee].every((v) => /^\d+$/.test(v))) { alert('Please fill all three fees as whole numbers.'); return; }
       saveSettings(st);
