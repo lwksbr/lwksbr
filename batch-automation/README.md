@@ -32,8 +32,8 @@ of the Healing Entry page. Fill it and press **Open portal & schedule**: the Org
 new tab with the details in its address, the script shows a summary, and after you press **OK** it runs
 all the steps above. The page only works in a browser that has this script (v1.5.0 or newer) installed.
 It remembers your fees, venue and place for next time; **Reset to defaults** clears them.
-When the page opens it checks that the script is installed; if not, it opens the manual steps
-(`batch-help.html#manual`) in a new tab.
+When the page opens it checks that the script is installed; if not, it stays on the page, shows a
+button to the manual steps (`batch-help.html#manual`) and collapses the form (click **Batch form** to open it).
 
 `batch-help.html` explains the setup, how the form works, and the full manual steps (with example dates,
 times and default values) for when the script cannot be used.
