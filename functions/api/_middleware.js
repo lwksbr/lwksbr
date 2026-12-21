@@ -7,7 +7,10 @@ export async function onRequest(context) {
   data.userEmail = "";
   const issuer = teamUrl(env.TEAM_DOMAIN);
   const audiences = String(env.POLICY_AUD ?? "").split(",").map((tag) => tag.trim()).filter(Boolean);
-  if (!issuer || !audiences.length) return refuse("Sign-in checking is not set up. Add TEAM_DOMAIN and POLICY_AUD in the Cloudflare Pages settings.", 503);
+  const problems = [];
+  if (!issuer) problems.push(env.TEAM_DOMAIN ? `TEAM_DOMAIN "${String(env.TEAM_DOMAIN).slice(0, 80)}" is not a team address like https://YOUR-TEAM.cloudflareaccess.com` : "TEAM_DOMAIN is missing");
+  if (!audiences.length) problems.push("POLICY_AUD is missing");
+  if (problems.length) return refuse(`Sign-in checking is not set up: ${problems.join("; ")}. Fix it in the Cloudflare Pages settings (Production), then deploy again.`, 503);
   const token = request.headers.get("Cf-Access-Jwt-Assertion");
   if (!token) return refuse("Sign in through Cloudflare Access.", 401);
   try {
@@ -55,7 +58,8 @@ async function findKey(issuer, kid) {
 }
 
 function teamUrl(value) {
-  const host = String(value ?? "").trim().replace(/^https:\/\//i, "").replace(/\/+$/, "").toLowerCase();
+  let host = String(value ?? "").trim().replace(/^https:\/\//i, "").replace(/\/+$/, "").toLowerCase();
+  if (/^[a-z0-9-]+$/.test(host)) host += ".cloudflareaccess.com"; // just the team name
   return /^[a-z0-9-]+\.cloudflareaccess\.com$/.test(host) ? `https://${host}` : "";
 }
 function decodeBytes(text) {
