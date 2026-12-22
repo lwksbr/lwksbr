@@ -24,6 +24,7 @@ details.more .grid{margin-top:12px}
 <div id="protectedContent" class="hidden"><header class="top"><div><div id="authIndicator" class="auth-indicator" data-state="in" aria-live="polite">Signed in</div><div class="eyebrow">Lightworkers Brahmaputra</div><h1>Batch scheduler</h1><div>Fill the form, then the Organiser Portal opens and schedules the batch</div></div></header>
 <main>
 <div id="status" class="status">Needs the <strong>WPHF Batch Scheduler</strong> Tampermonkey script (v1.5.0 or newer) in this browser. New here, or it is not working? <a href="batch-help.html">Read the help guide</a>.</div>
+<p id="versionNote"><strong>Check the version:</strong> make sure Tampermonkey has the latest <a href="https://github.com/lwksbr/lwksbr/blob/main/batch-automation/wph-batch-scheduler.user.js" target="_blank" rel="noopener">wph-batch-scheduler.user.js</a> code (latest: <strong id="latestVersion">checking…</strong>). The version in use shows in the box above and in the Tampermonkey dashboard; if it is older, paste in the latest code.<span id="versionOld" class="hidden"> <strong>The script in this browser is older than the latest: update it.</strong></span></p>
 <div id="noScript" class="status error hidden">
 <div>The <strong>WPHF Batch Scheduler</strong> script did not answer on this page, so the form may not be able to fill the portal. Having Tampermonkey is not enough by itself: the script (v1.5.0 or newer) must be pasted into it and switched on, and in Edge <em>Allow user scripts</em> must be on. Then refresh this page.</div>
 <p><strong>Already done?</strong> If Tampermonkey is installed and the <a href="https://github.com/lwksbr/lwksbr/blob/main/batch-automation/wph-batch-scheduler.user.js" target="_blank" rel="noopener">wph-batch-scheduler.user.js</a> code is already in it, try running it once: open <strong>Batch form</strong> below, fill it and press <strong>Open portal &amp; schedule</strong>.</p>
@@ -151,7 +152,7 @@ fill(read());
 // Runs only after sign-in, when the form is visible.
 function checkScript(){
   const found=()=>document.documentElement.getAttribute('data-wph-script');
-  const ok=v=>{statusBox.className='status success';statusBox.innerHTML='';statusBox.append(`Tampermonkey script found (v${v}). Fill the form and press the button. `);const a=document.createElement('a');a.href='batch-help.html';a.textContent='Help guide';statusBox.append(a);};
+  const ok=v=>{installedVersion=v;compareVersions();statusBox.className='status success';statusBox.innerHTML='';statusBox.append(`Tampermonkey script found (v${v}). Fill the form and press the button. `);const a=document.createElement('a');a.href='batch-help.html';a.textContent='Help guide';statusBox.append(a);};
   if(found()){ok(found());return;}
   // Never leave this page by itself: show the buttons and collapse the form (it can still be opened).
   // If the script answers late, undo that.
@@ -164,7 +165,21 @@ function checkScript(){
     clearTimeout(timer);$('noScript').classList.add('hidden');$('formBox').open=true;ok(found());
   });
 }
-async function checkAccess(){const gate=$('signInGate');try{const response=await fetch('/api/access-status');if(response.redirected||new URL(response.url).hostname.endsWith('cloudflareaccess.com'))throw Error();const data=await response.json();if(!response.ok||!data.authenticated)throw Error();gate.classList.add('hidden');$('protectedContent').classList.remove('hidden');checkScript();}catch{gate.innerHTML='<h1>Sign in required</h1><p>Sign in first, then come back to this page and refresh.</p><a href="/api/access-status">Sign in</a>';}}
+// Latest script version: read from the @version line of the script file on this site.
+let installedVersion='',latestVersion='';
+const newer=(a,b)=>{const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)>(y[i]||0);}return false;};
+function compareVersions(){$('versionOld').classList.toggle('hidden',!(installedVersion&&latestVersion&&newer(latestVersion,installedVersion)));}
+async function loadLatestVersion(){
+  const box=$('latestVersion');
+  try{
+    const response=await fetch('/batch-automation/wph-batch-scheduler.user.js',{cache:'no-cache'});
+    if(!response.ok)throw Error();
+    const m=(await response.text()).match(/^\/\/\s*@version\s+([\d.]+)/m);
+    if(!m)throw Error();
+    latestVersion=m[1];box.textContent='v'+latestVersion;compareVersions();
+  }catch{box.textContent='see the linked file';}
+}
+async function checkAccess(){const gate=$('signInGate');try{const response=await fetch('/api/access-status');if(response.redirected||new URL(response.url).hostname.endsWith('cloudflareaccess.com'))throw Error();const data=await response.json();if(!response.ok||!data.authenticated)throw Error();gate.classList.add('hidden');$('protectedContent').classList.remove('hidden');loadLatestVersion();checkScript();}catch{gate.innerHTML='<h1>Sign in required</h1><p>Sign in first, then come back to this page and refresh.</p><a href="/api/access-status">Sign in</a>';}}
 checkAccess();
 </script>
 </body></html>

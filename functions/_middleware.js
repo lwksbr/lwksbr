@@ -4,9 +4,11 @@
 // and every /api/* request, passes through untouched.
 
 const SITE_NAME = "GMCKS Lightworkers Brahamaputra";
-const IMAGE_PATH = "/images/lwks-ph-comb-logo-preview.jpg"; // 1200x630 copy of images/lwks-ph-comb-logo.png
-const IMAGE_WIDTH = "1200";
-const IMAGE_HEIGHT = "630";
+// Square 800x800 copy of images/lwks-ph-comb-logo.png with the whole logo inside it: WhatsApp shows
+// previews as a square thumbnail and crops the middle out of wide images.
+const IMAGE_PATH = "/images/lwks-ph-comb-logo-square.jpg";
+const IMAGE_WIDTH = "800";
+const IMAGE_HEIGHT = "800";
 const DEFAULT_DESCRIPTION = "Pranic Healing and Arhatic Yoga Centre, Guwahati. Classes, healings and services by GMCKS Lightworkers Brahamaputra.";
 
 export async function onRequest(context) {
