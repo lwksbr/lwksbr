@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "include": ["/*"],
+  "exclude": [
+    "/images/*",
+    "/favicon.ico",
+    "/payment.css",
+    "/class_ph.css",
+    "/help.css",
+    "/pdf-input.css",
+    "/payment-data.js",
+    "/payment-page.js",
+    "/terms-policy-data.js"
+  ]
+}

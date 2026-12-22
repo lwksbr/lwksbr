@@ -1,4 +1,4 @@
-/* Shared styles for the help pages: batch-help.html, healing-help.html, emi-help.html */
+/* Shared styles for the help pages: batch-help.html, healing-help.html, emi-help.html, after-class-help.html */
 :root{--deep:#4d286c;--ink:#30263a;--muted:#70647a;--line:#ded3e8;--pale:#f8f5fb}
 *{box-sizing:border-box}body{margin:0;background:var(--pale);color:var(--ink);font:16px/1.6 system-ui,Segoe UI,Arial,sans-serif}
 header{background:linear-gradient(135deg,#4d286c,#78539a);color:#fff;padding:26px 20px}header>div,main{max-width:820px;margin:auto}
