@@ -234,6 +234,10 @@ body[data-page="bank"] h1, body[data-page="upi"] h1 { margin: 0 0 30px; font-siz
 .admin-months-control select { display: block; width: 100%; margin-top: 6px; padding: 9px; border: 1px solid #cfc4dc; border-radius: 8px; background: #fff; color: #2d2636; font: inherit; }
 .admin-months-control[hidden] { display: none !important; }
 #adminStatus { margin-top: 12px; }
+/* Same pill as in pdf-input.css and sign-in-status.js. */
+.auth-indicator { display: flex; width: fit-content; align-items: center; gap: 6px; margin: 0 auto 8px; padding: 5px 9px; border: 1px solid #ffffff70; border-radius: 99px; background: #ffffff18; color: #fff; font-size: 12px; line-height: 1.5; white-space: nowrap; }
+.auth-indicator::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #f4cf68; }
+.auth-indicator[data-state="in"]::before { background: #9ee1a3; }
 .back { display: inline-flex; align-items: center; justify-content: center; margin-top: 24px; padding: 11px 16px; color: white; background: transparent; border: 1px solid var(--line); border-radius: 10px; font-weight: 700; text-decoration: none; }
 .actions { display: flex; justify-content: center; }
 .subtle { font-size: .9rem; }
@@ -287,7 +291,7 @@ label { display: grid; gap: 6px; margin: 12px 0; }
   .upi-section > img:first-child { width: 150px; }
 }
 
-.customer-fields input.missing-detail { border: 2px solid #ff7b72; box-shadow: 0 0 0 3px rgba(255,123,114,.24); background: #fff3f1; }
+.customer-fields input.missing-detail,.customer-fields select.missing-detail { border: 2px solid #ff7b72; box-shadow: 0 0 0 3px rgba(255,123,114,.24); background: #fff3f1; }
 
 
 /* Styles migrated from card_payments.html */
