@@ -11,23 +11,113 @@
 <body>
   <header><div><div class="eyebrow">Lightworkers Brahmaputra</div><h1>Batch scheduler help</h1><p>How to set up the helper, how the form works, and how to schedule a batch by hand.</p></div></header>
   <main>
-    <section class="card">
+    <section class="card hidden" id="askSetup" aria-labelledby="askSetupTitle">
+      <h2 id="askSetupTitle">Is Tampermonkey already set up and working?</h2>
+      <p>Answer for this browser, with the <strong>WPHF Batch Scheduler</strong> script added to it. If you press Yes, this browser remembers it and opens this page at <strong>How the form works</strong> from now on.</p>
+      <div class="actions"><button class="button" id="setupYes" type="button">Yes, it is working</button><button class="button secondary" id="setupNo" type="button">No, show me the setup</button></div>
+    </section>
+
+    <section class="card hidden" id="setupDone">
+      <p><strong>Tampermonkey is set up in this browser.</strong> If it stops working, schedule the batch by hand.</p>
+      <div class="actions"><a class="button" href="batch-scheduler.html">Open Batch Scheduler</a><button class="button secondary" id="notWorking" type="button">Not working? Schedule a batch by hand</button></div>
+    </section>
+
+    <section class="card" id="setupIntro">
       <h2>Before you begin: set up Tampermonkey</h2>
       <p>The <strong>Batch Scheduler</strong> form fills the Organiser Portal for you. It needs a small helper called <strong>Tampermonkey</strong> in your browser (Microsoft Edge or Chrome), with the <strong>WPHF Batch Scheduler</strong> script added to it. This is a one-time setup on each computer.</p>
-      <p>The full setup steps, with what to click at each stage, are in the guide on GitHub:</p>
+      <p>The full setup steps, with what to click at each stage, are in the setup guide on this page:</p>
       <div class="actions">
-        <a class="button" href="https://github.com/lwksbr/lwksbr/blob/main/batch-automation/README.md" target="_blank" rel="noopener">Open the Tampermonkey setup guide (README)</a>
+        <a class="button" href="#setup">Open the full setup guide</a>
         <a class="button secondary" href="batch-scheduler.html">Open Batch Scheduler</a>
       </div>
       <p>The script to paste into Tampermonkey (open it, then click <strong>Copy raw file</strong>, the two overlapping squares at the top right):</p>
       <div class="actions">
-        <a class="button" href="https://github.com/lwksbr/lwksbr/blob/main/batch-automation/wph-batch-scheduler.user.js" target="_blank" rel="noopener">Open the script file (wph-batch-scheduler.user.js)</a>
+        <a class="button" href="https://github.com/lwksbr/lwksbr/blob/main/automation/wph-batch-scheduler.user.js" target="_blank" rel="noopener">Open the script file (wph-batch-scheduler.user.js)</a>
       </div>
-      <div class="note"><strong>In short:</strong> install Tampermonkey from <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener">tampermonkey.net</a> (or Edge Add-ons) → copy the script file <code>batch-automation/wph-batch-scheduler.user.js</code> from GitHub → in Tampermonkey choose <em>Create a new script</em>, paste it and save → in <code>edge://extensions</code> turn on <em>Developer mode</em> and Tampermonkey's <em>Allow user scripts</em>. Open the Organiser Portal: a purple <strong>Batch Scheduler</strong> box appears at the bottom right when it is working.</div>
-      <p class="summary-line">The GitHub repository is private, so you need to be signed in to GitHub with access to it to open the guide.</p>
+      <div class="note"><strong>In short:</strong> install Tampermonkey from <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener">tampermonkey.net</a> (or Edge Add-ons) → copy the script file <code>automation/wph-batch-scheduler.user.js</code> from GitHub → in Tampermonkey choose <em>Create a new script</em>, paste it and save → in <code>edge://extensions</code> turn on <em>Developer mode</em> and Tampermonkey's <em>Allow user scripts</em>. Open the Organiser Portal: a purple <strong>Batch Scheduler</strong> box appears at the bottom right when it is working.</div>
+      <p class="summary-line">The GitHub repository is private, so you need to be signed in to GitHub with access to it to open the script file.</p>
     </section>
 
-    <details class="card">
+    <details class="card" id="setup">
+      <summary><div><h2>Full setup guide and script details</h2><p class="summary-line">Installing and updating the script, what to do if the form does not show, and exactly what the script does.</p></div></summary>
+
+      <h3>Install (Microsoft Edge, one time)</h3>
+      <p>Installing Tampermonkey alone does nothing; the form only appears after the script is added to it. The repository is private, so there is no one-click install link: copy and paste the script once.</p>
+
+      <h3>Step 1: Install Tampermonkey</h3>
+      <p>Go to <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener">https://www.tampermonkey.net/</a> and click the download / install button for your browser (Microsoft Edge or Chrome). It takes you to Edge Add-ons or the Chrome Web Store: click <strong>Get</strong> / <strong>Add to Chrome</strong>.</p>
+
+      <h3>Step 2: Copy the script</h3>
+      <ol>
+        <li>Open github.com and go to the <strong>lwksbr</strong> repository.</li>
+        <li>Make sure the branch drop-down (top left) says <strong>main</strong>.</li>
+        <li>Open the folder <strong>automation</strong>, then the file <strong>wph-batch-scheduler.user.js</strong> (<a href="https://github.com/lwksbr/lwksbr/blob/main/automation/wph-batch-scheduler.user.js" target="_blank" rel="noopener">direct link</a>).</li>
+        <li>Click the <strong>Copy raw file</strong> button (two overlapping squares, top right of the file).</li>
+      </ol>
+
+      <h3>Step 3: Paste it into Tampermonkey</h3>
+      <ol>
+        <li>In Edge, click the puzzle-piece icon in the toolbar, then <strong>Tampermonkey</strong>, then <strong>Create a new script…</strong></li>
+        <li>A code editor opens with some sample text. Select all of it (<strong>Ctrl+A</strong>) and delete it.</li>
+        <li>Paste (<strong>Ctrl+V</strong>) and save (<strong>Ctrl+S</strong>).</li>
+      </ol>
+
+      <h3>Step 4: Allow user scripts (Edge needs this once)</h3>
+      <ol>
+        <li>Type <code>edge://extensions</code> in the address bar and press Enter.</li>
+        <li>Turn on <strong>Developer mode</strong> (switch on the left side).</li>
+        <li>Click <strong>Details</strong> under Tampermonkey. If you see <strong>Allow user scripts</strong>, turn it on.</li>
+      </ol>
+
+      <h3>Step 5: See the form</h3>
+      <p>Open or refresh <a href="https://organisers.worldpranichealing.com/" target="_blank" rel="noopener">https://organisers.worldpranichealing.com/</a>. A purple box titled <strong>⚡ Batch Scheduler</strong> appears in the <strong>bottom-right corner</strong>. That is the form. Pick the From date, check the course, and press <strong>▶ Start</strong>. Click the box's title bar to minimise it.</p>
+
+      <h3>If the form does not show</h3>
+      <ul>
+        <li>Click the Tampermonkey icon while on the portal. It should list <strong>WPHF Batch Scheduler (Instructor)</strong> with its switch on.</li>
+        <li>If the script is not listed, the paste or save in Step 3 did not take: repeat it.</li>
+        <li>If it is listed but the box still does not appear, recheck Step 4 and refresh the portal.</li>
+      </ul>
+
+      <h3>Updating the script later</h3>
+      <p>Open Tampermonkey's <strong>Dashboard</strong>, click the script's name, select all (<strong>Ctrl+A</strong>), paste the new version from GitHub (<strong>Ctrl+V</strong>), save (<strong>Ctrl+S</strong>), then refresh the portal. The panel title shows the running version (for example <strong>v1.1.2</strong>). If it still shows the old number, the new copy was not saved: open the script again and check the <code>@version</code> line at the top.</p>
+
+      <h3>If a step fails</h3>
+      <p>If it stopped on the batch's page or its Edit page, fix that step by hand if needed and press <strong>Start</strong> again there: it carries on with that same batch instead of creating a new one.</p>
+      <p>The log says which step failed and lists the page's fields (“Page fields: …”). Take a screenshot of the log, finish that step by hand, and send the screenshot so the script can be adjusted.</p>
+
+      <h3>What the script does, in detail</h3>
+      <p>The script adds a small <strong>Batch Scheduler</strong> form to the bottom-right of the Organiser Portal and, when you press <strong>Start</strong>, does:</p>
+      <ol>
+        <li>Logs in (if on the login page) using the browser's saved login, or the optional login in the form.</li>
+        <li>Create Batch → Schedule batch as a Instructor.</li>
+        <li>Fills From date, To date (From + 1 unless you change it), Course, India / Assam / Guwahati, Town = Guwahati → Submit.
+          <ul>
+            <li>Course is a dropdown with two choices: <strong>Basic Pranic Healing</strong> or <strong>Advanced Pranic Healing</strong>.</li>
+            <li>From date must be after today in India time (IST): today or a past date is refused before anything runs. The form starts on tomorrow's date.</li>
+          </ul>
+        </li>
+        <li>Edit Batch Details → Contact Details: scrolls to Search Venue, waits a random 2–3 s, types the venue (default <strong>Advika Tower</strong>) slowly, picks the first suggestion, waits 1 s, Update.</li>
+        <li>Registration: Offline Registration End = To date 11:59 PM, Online Registration End = From date 09:00 AM → Update. (Dates go through the portal's calendar/clock picker and are confirmed with its OK button.)</li>
+        <li>Fees (Accounting): with the pen (edit) button and <strong>Update Slab</strong>, edits row 2 of Fresher and of Reviewer first (Start = To date 12:00 AM, End = To date 11:59 PM), then row 1 of each (End = To date − 1, 11:59 PM; Start unchanged). Fees Amount and Minimum Registration Amount come from the form: <strong>Class fee</strong> (default 7500) for Fresher row 1, <strong>Late reg. fee</strong> (default 8500) for Fresher row 2, <strong>Reviewer fee</strong> (default 2000) for both Reviewer rows.</li>
+        <li>Control: turns every switch on.</li>
+        <li>Scrolls up, clicks the copy icon next to <strong>Public Link</strong>, takes the code after the last “/” of the copied link, and opens WhatsApp in a new tab with <code style="white-space:normal;word-break:break-all">https://api.whatsapp.com/send?phone=917578039696&amp;text=Hello…https://mcks.ph/&lt;code&gt;</code>.</li>
+      </ol>
+      <p>Progress is shown in the log box. <strong>Stop</strong> halts it at any time.</p>
+      <div class="warn"><strong>Keep the portal tab in front until it says All done.</strong> The job ends if you switch to another tab, minimise the window or close the portal; it does not continue by itself later. Press <strong>Start</strong> to begin again (on the batch's own page it carries on with that batch). Login is tried once: if it fails, the job stops. If a fee row is missing, the job stops with ❌ instead of finishing.</div>
+
+      <h3>Batch Scheduler web page (optional)</h3>
+      <p>The <a href="batch-scheduler.html">Batch Scheduler page</a> (linked from Centre Related Work) is the same form as a full page, in the style of the Healing Entry page. Fill it and press <strong>Open portal &amp; schedule</strong>: the Organiser Portal opens in a new tab with the details in its address, the script shows a summary, and after you press <strong>OK</strong> it runs all the steps above. The page only works in a browser that has this script (v1.5.0 or newer) installed. It remembers your fees, venue and place for next time; <strong>Reset to defaults</strong> clears them.</p>
+      <p>When the page opens it checks that the script is installed; if not, it stays on the page, shows a button to the <a href="#manual">manual steps</a> and collapses the form (click <strong>Batch form</strong> to open it). After you press <strong>Open portal &amp; schedule</strong>, the page asks whether the script ran okay. After <strong>Yes</strong>, that browser does not show the setup message or the question again.</p>
+
+      <h3>Notes</h3>
+      <ul>
+        <li>Browsers hide a saved password from scripts until you click on the page. If login does not go through, the job stops: click once into the password box and sign in by hand, then press <strong>Start</strong>. Or fill <strong>Login (optional)</strong> in the form (kept inside Tampermonkey on this computer only).</li>
+        <li>If a step fails, the log says which one; finish it by hand, or fix the form and press Start again.</li>
+      </ul>
+    </details>
+
+    <details class="card" id="how">
       <summary><div><h2>How the form works</h2><p class="summary-line">What each box means and what happens after you press the button.</p></div></summary>
 
       <h3>1. Fill the form</h3>
@@ -62,7 +152,7 @@
       </ol>
 
       <div class="note"><strong>If it stops with ❌:</strong> the log says which step failed. Finish that step by hand (see the step-by-step guide below), then either finish the rest by hand, or open the batch's <strong>Edit Batch Details</strong> page and press <strong>▶ Start</strong> in the Batch Scheduler box. On a batch page it carries on with that batch instead of creating a new one. <strong>■ Stop</strong> halts it at any time.</div>
-      <div class="warn"><strong>Nothing happens when the portal opens?</strong> Tampermonkey or the script is not set up in this browser, or the script is older than v1.5.0 (the version shows in the purple box's title). Set it up with the guide above, or schedule the batch by hand below.</div>
+      <div class="warn"><strong>Nothing happens when the portal opens?</strong> Tampermonkey or the script is not set up in this browser, or the script is older than v1.5.0 (the version shows in the purple box's title). Set it up with the <a href="#setup">full setup guide</a>, or schedule the batch by hand below.</div>
     </details>
 
     <details class="card" id="manual">
@@ -191,12 +281,34 @@
     mFrom.addEventListener('change',()=>{if(!toTouched&&mFrom.value)mTo.value=toISO(addDays(parseISO(mFrom.value),1));render();});
     mTo.addEventListener('change',()=>{toTouched=true;render();});
     render();
+    // Is Tampermonkey set up in this browser? Same saved answer as "Yes, it ran okay" on batch-scheduler.html.
+    const workedKey='batchSchedulerWorked',$=id=>document.getElementById(id);
+    const saveWorked=yes=>{try{yes?localStorage.setItem(workedKey,'1'):localStorage.removeItem(workedKey);}catch{}};
+    const show=el=>setTimeout(()=>el.scrollIntoView({behavior:'smooth',block:'start'}),50);
+    function showSetupState(works){
+      $('askSetup').classList.toggle('hidden',works);
+      $('setupDone').classList.toggle('hidden',!works);
+      $('setupIntro').classList.toggle('hidden',works);
+      $('how').open=works;
+      // Once it works, the setup guide is only needed for updates: keep it below the other sections.
+      if(works){$('setup').open=false;$('manual').after($('setup'));}else $('how').before($('setup'));
+    }
+    $('setupYes').addEventListener('click',()=>{saveWorked(true);showSetupState(true);$('manual').open=false;show($('setupDone'));});
+    $('setupNo').addEventListener('click',()=>{saveWorked(false);showSetupState(false);$('setup').open=true;show($('setup'));});
+    $('notWorking').addEventListener('click',()=>{
+      saveWorked(false);showSetupState(false);
+      $('manual').before($('askSetup'));   // ask again right above the manual steps, so both are in view
+      $('manual').open=true;show($('askSetup'));
+    });
+    let worksHere=false;try{worksHere=localStorage.getItem(workedKey)==='1';}catch{}
+    showSetupState(worksHere);
     // Open a section named in the address, e.g. batch-help.html#manual
     function openFromHash(){
       const el=location.hash&&document.getElementById(location.hash.slice(1));
       if(el&&el.tagName==='DETAILS'){el.open=true;setTimeout(()=>el.scrollIntoView({behavior:'smooth',block:'start'}),50);}
     }
     openFromHash();window.addEventListener('hashchange',openFromHash);
+    document.querySelectorAll('a[href^="#"]').forEach(a=>a.addEventListener('click',()=>setTimeout(openFromHash)));
   </script>
 </body>
 </html>

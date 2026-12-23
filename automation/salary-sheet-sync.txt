@@ -1,0 +1,111 @@
+// Links the salary slip page (salary_slip_pdf_generator.html) to a Google Sheet.
+// Paste this into Extensions > Apps Script of that sheet. The steps are in salary-slip-help.html.
+// The page reads and writes columns A and B of the "Employees" tab.
+
+const TAB_NAME = 'Employees';
+const HEADERS = ['Employee Name', 'Basic Salary'];
+
+/** Run this once from the editor. It prepares the tab and shows the access key in the log. */
+function setup() {
+  const book = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = book.getSheetByName(TAB_NAME) || book.insertSheet(TAB_NAME);
+  sheet.getRange(1, 1, 1, 2).setValues([HEADERS]).setFontWeight('bold');
+  sheet.setFrozenRows(1);
+  sheet.setColumnWidth(1, 240);
+
+  const properties = PropertiesService.getScriptProperties();
+  let key = properties.getProperty('ACCESS_KEY');
+  if (!key) {
+    key = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+    properties.setProperty('ACCESS_KEY', key);
+  }
+  console.log('Access key for the salary slip page: ' + key);
+}
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  try {
+    const request = JSON.parse(e.postData.contents);
+    const key = PropertiesService.getScriptProperties().getProperty('ACCESS_KEY');
+    if (!key) return reply({ ok: false, error: 'Run "setup" in the Apps Script editor first.' });
+    if (request.key !== key) return reply({ ok: false, error: 'The access key is not correct.' });
+
+    lock.waitLock(20000);
+    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(TAB_NAME);
+    if (!sheet) return reply({ ok: false, error: 'The "' + TAB_NAME + '" tab is missing from the Google Sheet.' });
+
+    const current = readEmployees(sheet);
+    if (request.action === 'read') return reply({ ok: true, employees: current });
+    if (request.action !== 'save') return reply({ ok: false, error: 'Unknown request.' });
+
+    // Someone edited the sheet after the page last read it: change nothing and let the page ask.
+    if (JSON.stringify(request.expected) !== JSON.stringify(current)) {
+      return reply({ ok: false, conflict: true, employees: current });
+    }
+    const employees = checkEmployees(request.employees);
+    writeEmployees(sheet, employees);
+    return reply({ ok: true, employees: employees });
+  } catch (error) {
+    console.error(error);
+    return reply({ ok: false, error: 'Google Sheet error: ' + error.message });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Puts names typed directly into the sheet in Proper Case. */
+function onEdit(e) {
+  const range = e.range;
+  if (range.getSheet().getName() !== TAB_NAME || range.getColumn() !== 1) return;
+  for (let i = 1; i <= range.getNumRows(); i++) {
+    const cell = range.getCell(i, 1);
+    if (cell.getRow() === 1 || cell.getFormula()) continue;
+    const name = properCase(cell.getValue());
+    if (name !== cell.getValue()) cell.setValue(name);
+  }
+}
+
+function readEmployees(sheet) {
+  const last = sheet.getLastRow();
+  if (last < 2) return [];
+  return sheet.getRange(2, 1, last - 1, 2).getValues()
+    .map(([name, salary]) => {
+      const text = String(salary).replace(/[\u20B9,\s]/g, '');
+      const amount = Number(text);
+      return { name: properCase(name), salary: text === '' || !isFinite(amount) ? '' : amount };
+    })
+    .filter((employee) => employee.name);
+}
+
+function checkEmployees(list) {
+  if (!Array.isArray(list) || list.length > 500) throw new Error('The employee list is not valid.');
+  return list.map((item) => {
+    const name = properCase(item.name);
+    const salary = item.salary;
+    // Starting with a letter also stops a name from being read as a formula.
+    if (!/^\p{L}/u.test(name)) throw new Error('A name is missing or does not start with a letter.');
+    if (!Number.isInteger(salary) || salary < 0) throw new Error('The basic salary of ' + name + ' is not a whole number.');
+    return { name: name, salary: salary };
+  });
+}
+
+function writeEmployees(sheet, employees) {
+  const oldRows = Math.max(sheet.getLastRow() - 1, 0);
+  // Pad with blanks so that new values and removed rows go in with a single write.
+  const values = employees.map((employee) => [employee.name, employee.salary]);
+  while (values.length < oldRows) values.push(['', '']);
+  if (!values.length) return;
+  const missing = values.length + 1 - sheet.getMaxRows();
+  if (missing > 0) sheet.insertRowsAfter(sheet.getMaxRows(), missing);
+  sheet.getRange(2, 1, values.length, 2).setValues(values);
+}
+
+// Same rule as the page, so that both sides compare equal.
+function properCase(text) {
+  return String(text || '').trim().replace(/\s+/g, ' ').toLowerCase()
+    .replace(/(^|[\s\-.'\u2019(])(\p{L})/gu, (match, before, letter) => before + letter.toUpperCase());
+}
+
+function reply(data) {
+  return ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON);
+}

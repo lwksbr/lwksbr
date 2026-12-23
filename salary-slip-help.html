@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head><link rel="icon" href="/favicon.ico" type="image/x-icon">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#4d286c">
+  <title>Salary Slip PDF Generator Help | Lightworkers Brahamaputra</title>
+  <meta name="description" content="How to prepare monthly salary slips and link the employee list to a Google Sheet.">
+  <link rel="stylesheet" href="help.css">
+</head>
+<body>
+  <header><div><div class="eyebrow">Lightworkers Brahamaputra</div><h1>Salary Slip PDF Generator help</h1><p>How to prepare the monthly salary slips and keep the employee list in a Google Sheet.</p></div></header>
+  <main>
+    <section class="card">
+      <h2>Before you begin</h2>
+      <p>Keep these ready for the month: each employee’s absents (including days the centre was closed), any advance taken, any overtime to be paid, the exhibition days and the paid leaves allowed.</p>
+      <p>The Google Sheet is optional. Without it, names and basic salaries are saved only in the browser you are using. To link one, follow the <a href="#sheet">one-time setup</a> below.</p>
+      <div class="actions"><a class="button" href="salary_slip_pdf_generator.html">Open Salary Slip PDF Generator</a></div>
+    </section>
+
+    <section class="card">
+      <h2>Step 1: Check the month details</h2>
+      <ol>
+        <li>The <strong>Month and year</strong> starts on the previous month. Change it if needed.</li>
+        <li>Enter the <strong>Exhibitions, etc.</strong> days and the <strong>Paid leaves allowed</strong>. Paid leaves starts at 1, so check it every month.</li>
+        <li>Mondays and working days are worked out for you.</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>Step 2: Fill in the employees</h2>
+      <p>Select <strong>+ Add row</strong> for a new employee, or <strong>×</strong> to remove one. Names are put in Proper Case automatically.</p>
+      <table>
+        <thead><tr><th>Column</th><th>What to enter</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Basic salary</strong></td><td>The monthly salary in whole rupees.</td></tr>
+          <tr><td><strong>Absents incl. centre closed</strong></td><td>Compulsory. All days not worked, including Mondays and other days the centre was closed.</td></tr>
+          <tr><td><strong>Advance</strong></td><td>Compulsory. The rupees to subtract from this month’s pay. Enter <span class="val">0</span> if there was none.</td></tr>
+          <tr><td><strong>Overtime</strong></td><td>The rupees to add, not the hours. It starts at 0 and appears on the slip only when it is not 0.</td></tr>
+          <tr><td><strong>Exhibitions, etc.</strong> and <strong>Paid leaves</strong></td><td>Leave blank to use the month details. Fill in only if this employee’s number is different.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>Step 3: Create the PDF</h2>
+      <ol>
+        <li>Check the <strong>Net pay</strong> of each employee.</li>
+        <li>Select <strong>Create &amp; download PDF</strong>. If something is missing, the field turns red and a message says what to fix.</li>
+        <li>Print the PDF and get each slip signed. There are up to three slips on a page.</li>
+      </ol>
+      <p>The file is named by month, for example <code>LWKS Pay Slip for Nov 26.pdf</code>.</p>
+    </section>
+
+    <section class="card">
+      <h2>How net pay is worked out</h2>
+      <ul>
+        <li><strong>Working days</strong> = days in the month − Mondays − exhibitions − paid leaves.</li>
+        <li><strong>Days present</strong> = days in the month − absents.</li>
+        <li><strong>Additions/Deductions</strong> = basic salary × 12 ÷ 365 × (days present − working days), rounded to the nearest Rs. 100.</li>
+        <li><strong>Net pay</strong> = basic salary + additions/deductions + overtime − advance.</li>
+      </ul>
+      <div class="example"><strong>Example:</strong> November 2026 has 30 days and 5 Mondays. With 0 exhibitions and 1 paid leave there are 24 working days. An employee on Rs. 15,000 with 8 absents was present for 22 days, 2 fewer than required: a deduction of Rs. 1,000. With an advance of Rs. 500, net pay is <strong>Rs. 13,500</strong>.</div>
+    </section>
+
+    <section class="card" id="sheet">
+      <h2>Link the Google Sheet (one-time setup)</h2>
+      <p>Do this on a computer, signed in to the Google account that should own the salary data.</p>
+      <ol>
+        <li>Create a new Google Sheet with any name. Leave its sharing as <strong>Restricted</strong>.</li>
+        <li>Copy the script with this button:
+          <div class="actions"><button type="button" class="button" id="copyScript">Copy the script</button><a class="button secondary" href="automation/salary-sheet-sync.txt" target="_blank" rel="noopener">Open it in a new tab</a></div>
+          <p class="summary-line" id="copyStatus" aria-live="polite"></p>
+        </li>
+        <li>In the sheet, open <strong>Extensions → Apps Script</strong>. Delete the sample code, paste the script and select <strong>Save</strong>.</li>
+        <li>Choose <strong>setup</strong> in the function list and select <strong>Run</strong>. Allow the permissions Google asks for. If it says “Google hasn’t verified this app”, select <strong>Advanced</strong>, then <strong>Go to</strong> your project; it is your own script.</li>
+        <li>Copy the <strong>access key</strong> shown in the <strong>Execution log</strong>. Running setup again shows the same key.</li>
+        <li>Select <strong>Deploy → New deployment</strong> and choose the type <strong>Web app</strong>. Set <strong>Execute as</strong> to <strong>Me</strong> and <strong>Who has access</strong> to <strong>Anyone</strong>.</li>
+        <li>Select <strong>Deploy</strong> and copy the <strong>Web app URL</strong>, which ends with <code>/exec</code>.</li>
+        <li>On the <a href="salary_slip_pdf_generator.html">salary slip page</a>, go to <strong>Google Sheet</strong>, paste the URL and the key, and select <strong>Connect</strong>. Repeat this step in every browser you use.</li>
+      </ol>
+      <div class="warn"><strong>Treat the access key like a password.</strong> “Anyone” is needed because the page cannot sign in to Google. The script answers only when the key is correct, so anyone who has both the URL and the key can see and change the list.</div>
+    </section>
+
+    <section class="card">
+      <h2>How the sheet and the page stay the same</h2>
+      <ul>
+        <li>Adding, removing or changing an employee on the page updates the <strong>Employees</strong> tab.</li>
+        <li>Changes made in the sheet appear when the page is opened or you select <strong>Sync now</strong>.</li>
+        <li>Only names and basic salaries go to the sheet. Absents, advance and overtime stay in the browser.</li>
+        <li>If the sheet cannot be reached, the page uses its saved list and sends your changes later.</li>
+        <li>If both lists changed, or the sheet is suddenly empty, the page asks which list to keep. The other one is overwritten.</li>
+      </ul>
+      <div class="note"><strong>Keep only names and salaries in the Employees tab.</strong> The page rewrites those two columns, so details typed beside them would end up next to the wrong person. Use another tab for anything else.</div>
+    </section>
+
+    <section class="card">
+      <h2>If something does not work</h2>
+      <ul>
+        <li><strong>The access key is not correct:</strong> run <strong>setup</strong> again to see the key, then select <strong>Disconnect</strong> on the page and connect again.</li>
+        <li><strong>The Google Sheet could not be reached:</strong> check your internet connection. If it continues, check that the deployment’s access is set to <strong>Anyone</strong> and that you pasted the full URL.</li>
+        <li><strong>The sheet is not updating:</strong> make sure every row has both a name and a basic salary.</li>
+        <li><strong>The PDF does not download:</strong> check your internet connection, allow downloads for the site and try again.</li>
+        <li><strong>You changed the script:</strong> select <strong>Deploy → Manage deployments → Edit</strong>, choose <strong>New version</strong> and deploy. The URL stays the same.</li>
+        <li><strong>You need a new key:</strong> in Apps Script, open <strong>Project Settings → Script Properties</strong>, delete <code>ACCESS_KEY</code>, run <strong>setup</strong> again and reconnect each browser.</li>
+      </ul>
+      <div class="actions"><a class="button secondary" href="centre-related-work-base.html">Back to Centre Related Work Base</a></div>
+    </section>
+  </main>
+  <footer>Lightworkers Brahamaputra</footer>
+  <script>
+    document.getElementById('copyScript').addEventListener('click', async () => {
+      const status = document.getElementById('copyStatus');
+      try {
+        const response = await fetch('automation/salary-sheet-sync.txt');
+        const script = await response.text();
+        // A sign-in page or error page must not be copied as if it were the script.
+        if (!response.ok || !script.includes('function setup()')) throw new Error('Script not available');
+        await navigator.clipboard.writeText(script);
+        status.textContent = 'Script copied. Paste it into Apps Script.';
+      } catch (error) {
+        console.warn(error);
+        status.textContent = 'The script could not be copied. Open it in a new tab instead, then select everything and copy it.';
+      }
+    });
+  </script>
+</body>
+</html>

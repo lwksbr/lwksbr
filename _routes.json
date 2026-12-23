@@ -10,6 +10,7 @@
     "/pdf-input.css",
     "/payment-data.js",
     "/payment-page.js",
+    "/sign-in-status.js",
     "/terms-policy-data.js"
   ]
 }

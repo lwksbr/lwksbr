@@ -233,6 +233,7 @@ body[data-page="bank"] h1, body[data-page="upi"] h1 { margin: 0 0 30px; font-siz
 .admin-months-control { display: block; max-width: 320px; margin: 12px auto 0; color: var(--muted); font-size: 13px; font-weight: 700; }
 .admin-months-control select { display: block; width: 100%; margin-top: 6px; padding: 9px; border: 1px solid #cfc4dc; border-radius: 8px; background: #fff; color: #2d2636; font: inherit; }
 .admin-months-control[hidden] { display: none !important; }
+#adminStatus { margin-top: 12px; }
 .back { display: inline-flex; align-items: center; justify-content: center; margin-top: 24px; padding: 11px 16px; color: white; background: transparent; border: 1px solid var(--line); border-radius: 10px; font-weight: 700; text-decoration: none; }
 .actions { display: flex; justify-content: center; }
 .subtle { font-size: .9rem; }

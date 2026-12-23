@@ -20,6 +20,7 @@
       --white: #fff;
     }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     body {
       margin: 0;
       min-height: 100vh;
@@ -30,7 +31,8 @@
       flex-direction: column;
     }
     .page { width: min(1120px, calc(100% - 32px)); margin: 0 auto; flex: 1; }
-    header { padding: 30px 0 18px; text-align: center; }
+    [data-sign-in] { padding-top: 14px; }
+    header { padding: 16px 0 18px; text-align: center; }
     .logos {
       display: flex;
       align-items: center;
@@ -72,7 +74,6 @@
     .blessing { color: var(--plum); font-weight: 700; max-width: 800px; margin: 0 auto; line-height: 1.65; }
     .footer-name { color: var(--muted); font-size: .83rem; margin: 10px 0 0; }
     @media (max-width: 640px) {
-      header { padding-top: 22px; }
       .logos { gap: 12px; }
       .logos img { max-width: 125px; max-height: 72px; }
       .logos img.ph { max-width: 78px; max-height: 72px; }
@@ -83,6 +84,7 @@
 </head>
 <body>
   <div class="page">
+    <div data-sign-in></div>
     <header>
       <div class="logos" aria-label="Centre and Pranic Healing logos">
         <!-- Keep these logo files in the images folder; filenames can be changed here later. -->
@@ -154,6 +156,22 @@
 			<span class="open-link">Open cash report tool →</span>
 		</a>
 
+		<!-- Shown only when the admin is signed in; see the script at the end of the page. -->
+		<section class="tool-card" id="salaryCard" hidden>
+			<span class="icon" aria-hidden="true">
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+					<rect x="4" y="3" width="16" height="18" rx="2"></rect>
+					<path d="M8 7h8M8 11h8M8 16h3m3 0h2"></path>
+				</svg>
+			</span>
+			<h2>Salary Slip PDF Generator</h2>
+			<p>Prepare monthly salary slips for all employees and download them as one PDF.</p>
+			<nav class="healing-actions" aria-label="Salary slip tools">
+				<a href="salary_slip_pdf_generator.html">Open salary slip tool →</a>
+				<a href="salary-slip-help.html">Read the help guide →</a>
+			</nav>
+		</section>
+
         <div class="tool-card">
           <span class="icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -177,5 +195,11 @@
     <p class="blessing">May your work be done with care and excellence, and may you be blessed with the strength, wisdom and intelligence to overcome every obstacle.</p>
     <p class="footer-name" style="color: muted;">Lightworkers Brahamaputra</p>
   </footer>
+  <script>
+    document.addEventListener('signinstatus', (event) => {
+      document.getElementById('salaryCard').hidden = event.detail.isAdmin !== true;
+    });
+  </script>
+  <script src="sign-in-status.js"></script>
 </body>
 </html>

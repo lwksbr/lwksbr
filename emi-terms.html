@@ -1106,7 +1106,7 @@
  updateStartDatePrint();
  const format=n=>'₹'+Number(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
  const prompt=document.getElementById('agreementPrompt'),printButton=document.getElementById('printAgreement'),signatures=document.getElementById('agreementSignatures');
- let data=null,valid=false;
+ let data=null,valid=false,extended=false;
  try{
   let raw=(params.has('name')||params.has('total'))?null:sessionStorage.getItem(storageKey);
   if(params.has('name')||params.has('total')){
@@ -1114,18 +1114,38 @@
    data={flow,name:params.get('name'),service:params.get('service'),total:t,down:d,principal:p,months:m,rate,charge:payable-p,payable,monthly:payable/m,createdAt:Date.now()};raw=JSON.stringify(data);
   }
   if(raw){data=JSON.parse(raw);const now=Date.now(),t=Number(data.total),d=Number(data.down),p=Number(data.principal),m=Number(data.months),rate=5+Math.max(0,m-3),payable=Math.ceil(p*(100+rate)/(100*m))*m,age=now-Number(data.createdAt);
-   valid=data.flow===expectedFlow&&typeof data.name==='string'&&data.name.trim().length>0&&data.name.trim().length<=80&&typeof data.service==='string'&&data.service.trim().length>0&&data.service.trim().length<=100&&Number.isSafeInteger(t)&&t>0&&Number.isSafeInteger(d)&&d>=0&&d<t&&(d>=Math.ceil(t*.5)||params.get('admin')==='1')&&Number.isSafeInteger(p)&&p===t-d&&Number.isSafeInteger(m)&&m>=2&&m<=12&&Number(data.rate)===rate&&Number.isSafeInteger(Number(data.payable))&&Number(data.payable)===payable&&Number(data.charge)===payable-p&&Number.isSafeInteger(Number(data.monthly))&&Number(data.monthly)===payable/m&&Number.isFinite(age)&&age>=0&&age<=maxAgeMs;
+   valid=data.flow===expectedFlow&&typeof data.name==='string'&&data.name.trim().length>0&&data.name.trim().length<=80&&typeof data.service==='string'&&data.service.trim().length>0&&data.service.trim().length<=100&&Number.isSafeInteger(t)&&t>0&&Number.isSafeInteger(d)&&d>=0&&d<t&&Number.isSafeInteger(p)&&p===t-d&&Number.isSafeInteger(m)&&m>=2&&m<=12&&Number(data.rate)===rate&&Number.isSafeInteger(Number(data.payable))&&Number(data.payable)===payable&&Number(data.charge)===payable-p&&Number.isSafeInteger(Number(data.monthly))&&Number(data.monthly)===payable/m&&Number.isFinite(age)&&age>=0&&age<=maxAgeMs;
+   extended=m>4||d<Math.ceil(t*.5);
   }
  }catch(error){console.error('Unable to read agreement details:',error)}
- if(valid){
+ function showAgreement(){
   document.querySelector('[data-agreement="name"]').textContent=data.name.trim();
   document.querySelector('[data-agreement=service]').textContent=data.service.trim();
   ['total','down','principal','charge','payable','monthly'].forEach(k=>document.querySelector('[data-agreement="'+k+'"]').textContent=format(data[k]));
   document.querySelector('[data-agreement="months"]').textContent=data.months+' Months';
   document.querySelector('[data-agreement="rate"]').textContent=Number(data.rate).toFixed(2)+'%';
-  prompt.hidden=true;
+  prompt.hidden=true;printButton.disabled=false;signatures.hidden=false;
   printButton.addEventListener('click',()=>window.print());
- }else{
+ }
+ // More than 4 months, or a down-payment below 50%, is only for the admin email. The server decides
+ // who that is from the Cloudflare sign-in. Until it confirms, the details stay blank.
+ async function checkExtendedTerms(){
+  const reason='This agreement uses extended EMI terms (more than 4 months, or a down-payment below 50%), which need an admin sign-in. ';
+  const link=(text,href)=>{const a=document.createElement('a');a.textContent=text;a.href=href;return a};
+  printButton.disabled=true;signatures.hidden=true;prompt.textContent='Checking admin access for extended EMI terms…';
+  try{
+   const response=await fetch('/api/access-status',{redirect:'manual',cache:'no-store'});
+   if(response.type==='opaqueredirect'){prompt.replaceChildren(reason,link('Sign in','/api/sign-in?return='+encodeURIComponent(location.pathname+location.search)));return}
+   const access=await response.json().catch(()=>({}));
+   if(!response.ok||!access.authenticated){prompt.textContent=reason+(access.error||'Your sign-in could not be checked. Please reload the page.');return}
+   if(access.isAdmin===true){showAgreement();return}
+   const signOut=link('Sign out','/cdn-cgi/access/logout');signOut.target='_blank';signOut.rel='noopener';
+   prompt.replaceChildren(reason+`You are signed in as ${access.email}, which does not have admin access. `,signOut,' to use another account, then reload this page.');
+  }catch{prompt.textContent=reason+'Your sign-in could not be checked. Please reload the page.'}
+ }
+ if(valid&&extended)checkExtendedTerms();
+ else if(valid)showAgreement();
+ else{
   prompt.textContent='Agreement details are missing, expired, or invalid. Return to the EMI Options page and prepare the agreement again.';
   printButton.disabled=true;
   signatures.hidden=true;

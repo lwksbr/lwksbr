@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head><link rel="icon" href="/favicon.ico" type="image/x-icon">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Salary Slip PDF Generator | Lightworkers Brahamaputra</title>
+<meta name="description" content="Create monthly salary slip PDFs for the centre.">
+<link rel="stylesheet" href="pdf-input.css">
+</head>
+<body>
+<header class="top salary-top"><div class="top-inner"><div data-sign-in></div><div class="eyebrow">Monthly salary record</div><h1>LIGHTWORKERS BRAHAMAPUTRA</h1><p>Salary Slip PDF Generator</p></div></header>
+<main class="wrap">
+<section class="card" id="accessGate" aria-live="polite"><h2 id="gateTitle">Checking sign-in…</h2><p id="gateText">Please wait.</p></section>
+<div class="hidden" id="protectedContent">
+<section class="card"><h2>Month details</h2>
+<div class="grid three">
+<div class="field"><label for="month">Month and year</label><input type="month" id="month" required></div>
+<div class="field"><label for="exhibitions">Exhibitions, etc. (days)</label><input id="exhibitions" type="number" min="0" step="1" inputmode="numeric"></div>
+<div class="field"><label for="leaves">Paid leaves allowed (days)</label><input id="leaves" type="number" min="0" step="1" inputmode="numeric"></div>
+<div class="field"><label>Mondays in month</label><div class="computed" id="mondays"></div></div>
+<div class="field"><label>Number of working days</label><div class="computed" id="workingDays"></div></div>
+</div></section>
+
+<section class="card"><h2>Employees</h2>
+<div class="warning hidden" id="conflict"><div>The Google Sheet and this page have different employee lists. Which one should be kept? The other will be overwritten.</div><div class="actions"><button type="button" class="secondary" id="useSheet">Use the Google Sheet list</button><button type="button" class="secondary" id="usePage">Use the list on this page</button></div></div>
+<div class="table-wrap"><table class="salary-table">
+<thead><tr><th>Employee name</th><th>Basic salary (Rs.)</th><th>Absents incl. centre closed</th><th>Advance (Rs.) <span class="required">*</span></th><th>Overtime (Rs.)</th><th>Exhibitions, etc.</th><th>Paid leaves</th><th class="right">Net pay</th><th><span class="sr-only">Remove</span></th></tr></thead>
+<tbody id="rows"></tbody></table></div>
+<p class="help">Enter 0 in Advance if none was taken. Advance is subtracted from net pay and overtime is added. Fill Exhibitions or Paid leaves in a row only when that employee differs from the month details above.</p>
+<div class="actions"><button type="button" class="secondary" id="addRow">+ Add row</button><button type="button" class="primary" id="pdfBtn">Create &amp; download PDF</button></div>
+<div class="status error hidden" id="formError" role="alert"></div>
+</section>
+
+<section class="card"><h2>Google Sheet</h2>
+<div class="help" id="syncStatus" aria-live="polite"></div>
+<p class="help">Setting this up for the first time? <a href="salary-slip-help.html#sheet">Read the setup steps</a>.</p>
+<form id="connectForm"><div class="grid salary-connect">
+<div class="field"><label for="sheetUrl">Web app URL</label><input id="sheetUrl" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></div>
+<div class="field"><label for="sheetKey">Access key</label><input id="sheetKey" type="password" autocomplete="off"></div>
+</div><div class="actions"><button type="submit" class="secondary">Connect</button></div></form>
+<div class="actions hidden" id="connectedActions"><button type="button" class="secondary" id="reloadSheet">Sync now</button><button type="button" class="danger" id="disconnect">Disconnect</button></div>
+</section>
+<div class="footer">PDFs are generated in your browser. Only names and basic salaries are sent to your Google Sheet.</div>
+</div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), STORAGE='lwSalarySlipsV1';
+const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const ROW_FIELDS=['absents','advance','overtime','exhibitions','leaves'];
+
+/* ---------- Saved data ----------
+   employees: names and basic salaries, in order. months: that month's figures, by employee id.
+   connection: the Google Sheet web app. base: the list as it last stood in the sheet, which shows
+   whether the page, the sheet or both have changed since. */
+let state={employees:[],months:{},connection:null,base:null};
+try{state={...state,...JSON.parse(localStorage.getItem(STORAGE)||'{}')}}catch(e){console.warn('Saved salary data could not be read.',e)}
+let storageFailed=false;
+function save(){try{localStorage.setItem(STORAGE,JSON.stringify(state));storageFailed=false}catch(e){storageFailed=true;setStatus('This browser could not save the data. It will be lost when the page is closed.',true)}}
+
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const properCase=s=>String(s||'').trim().replace(/\s+/g,' ').toLowerCase().replace(/(^|[\s\-.'’(])(\p{L})/gu,(m,before,letter)=>before+letter.toUpperCase());
+const isWhole=v=>/^\d+$/.test(String(v).trim());
+const isBlank=e=>!e.name.trim()&&e.salary==='';
+const rupees=n=>'Rs. '+n.toLocaleString('en-IN');
+
+function previousMonth(){const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-1);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`}
+function monthInfo(){
+  const m=/^(\d{4})-(\d{2})$/.exec($('month').value);if(!m)return null;
+  const year=+m[1],index=+m[2]-1,days=new Date(year,index+1,0).getDate();let mondays=0;
+  for(let d=1;d<=days;d++)if(new Date(year,index,d).getDay()===1)mondays++;
+  return {key:m[0],days,mondays,name:MONTHS[index],year,short:`${MONTHS[index].slice(0,3)}-${m[1].slice(2)}`,file:`${MONTHS[index].slice(0,3)} ${m[1].slice(2)}`};
+}
+function monthData(){const key=$('month').value;if(!key)return {exhibitions:'0',leaves:'1',rows:{}};return state.months[key]??={exhibitions:'0',leaves:'1',rows:{}}}
+function rowData(id){return monthData().rows[id]??={absents:'',advance:'',overtime:'0',exhibitions:'',leaves:''}}
+
+/* Same calculation as the "Final" sheet, plus overtime and minus advance.
+   Returns null until everything needed has been entered. */
+function calculate(e){
+  const info=monthInfo(),m=monthData(),r=rowData(e.id);
+  const exhibitions=r.exhibitions===''?m.exhibitions:r.exhibitions,leaves=r.leaves===''?m.leaves:r.leaves;
+  if(!info||![e.salary,r.absents,r.advance,r.overtime,exhibitions,leaves].every(isWhole))return null;
+  const basic=+e.salary,working=info.days-info.mondays-exhibitions-leaves,present=info.days-r.absents,extra=present-working;
+  if(working<0||present<0)return null;
+  const exact=basic*12/365*extra,adjustment=Math.sign(exact)*Math.round(Math.abs(exact)/100)*100;
+  return {name:e.name,basic,adjustment,overtime:+r.overtime,advance:+r.advance,net:basic+adjustment+ +r.overtime-r.advance,mondays:info.mondays,exhibitions:+exhibitions,leaves:+leaves,working,present,extra};
+}
+
+/* ---------- Form ---------- */
+function showMonth(){const m=monthData();$('exhibitions').value=m.exhibitions;$('leaves').value=m.leaves;renderRows()}
+function renderRows(){
+  $('rows').innerHTML='';
+  if(!state.employees.length)$('rows').innerHTML='<tr><td colspan="9" class="no-data">No employees yet. Add a row, or connect the Google Sheet below.</td></tr>';
+  for(const e of state.employees){
+    const tr=document.createElement('tr'),r=rowData(e.id);tr.dataset.id=e.id;
+    const cell=(field,label,attrs)=>`<td><input data-field="${field}" aria-label="${label}" ${attrs}></td>`;
+    const number='type="number" min="0" step="1" inputmode="numeric"';
+    tr.innerHTML=cell('name','Employee name','type="text" autocomplete="off"')+cell('salary','Basic salary',number)+cell('absents','Absents including centre closed',number)+cell('advance','Advance',number+' required')+cell('overtime','Overtime',number)+cell('exhibitions','Exhibitions for this employee',number)+cell('leaves','Paid leaves for this employee',number)+'<td class="right net"></td><td><button type="button" class="danger" aria-label="Remove employee">×</button></td>';
+    tr.querySelector('[data-field=name]').value=e.name;tr.querySelector('[data-field=salary]').value=e.salary;
+    ROW_FIELDS.forEach(f=>tr.querySelector(`[data-field=${f}]`).value=r[f]);
+    $('rows').appendChild(tr);
+  }
+  recalc();
+}
+function recalc(){
+  const info=monthInfo(),m=monthData();
+  $('mondays').textContent=info?info.mondays:'—';
+  $('workingDays').textContent=info&&isWhole(m.exhibitions)&&isWhole(m.leaves)?info.days-info.mondays-m.exhibitions-m.leaves:'—';
+  document.querySelectorAll('#rows tr[data-id]').forEach(tr=>{
+    const c=calculate(state.employees.find(e=>e.id===tr.dataset.id));
+    tr.querySelector('.net').textContent=c?rupees(c.net):'—';
+    tr.querySelector('[data-field=exhibitions]').placeholder=m.exhibitions;tr.querySelector('[data-field=leaves]').placeholder=m.leaves;
+  });
+}
+function clearErrors(){$('formError').classList.add('hidden');document.querySelectorAll('[aria-invalid]').forEach(i=>i.removeAttribute('aria-invalid'))}
+
+$('rows').addEventListener('input',ev=>{
+  const f=ev.target.dataset.field,id=ev.target.closest('tr').dataset.id,e=state.employees.find(x=>x.id===id);
+  if(f==='name'||f==='salary')e[f]=ev.target.value;else rowData(id)[f]=ev.target.value;
+  ev.target.removeAttribute('aria-invalid');recalc();save();
+});
+$('rows').addEventListener('change',ev=>{
+  const f=ev.target.dataset.field,id=ev.target.closest('tr').dataset.id,e=state.employees.find(x=>x.id===id);
+  if(f==='name')ev.target.value=e.name=properCase(e.name);
+  if(f==='overtime'&&ev.target.value==='')ev.target.value=rowData(id).overtime='0';
+  recalc();save();if(f==='name'||f==='salary')sync();
+});
+$('rows').addEventListener('click',ev=>{
+  const button=ev.target.closest('button');if(!button)return;
+  const id=button.closest('tr').dataset.id,e=state.employees.find(x=>x.id===id);
+  if(!isBlank(e)&&!confirm(`Remove ${e.name||'this employee'}?${state.connection?' The row will also be removed from the Google Sheet.':''}`))return;
+  state.employees=state.employees.filter(x=>x.id!==id);Object.values(state.months).forEach(m=>delete m.rows[id]);
+  save();renderRows();sync();
+});
+$('addRow').addEventListener('click',()=>{state.employees.push({id:newId(),name:'',salary:''});save();renderRows();$('rows').lastElementChild.querySelector('input').focus()});
+$('month').addEventListener('change',()=>{clearErrors();showMonth()});
+['exhibitions','leaves'].forEach(id=>{
+  $(id).addEventListener('input',()=>{monthData()[id]=$(id).value;$(id).removeAttribute('aria-invalid');recalc();save()});
+  $(id).addEventListener('change',()=>{if($(id).value===''){$(id).value=monthData()[id]='0';recalc();save()}});
+});
+
+/* ---------- Google Sheet ---------- */
+const roster=()=>state.employees.filter(e=>!isBlank(e)).map(e=>({name:properCase(e.name),salary:e.salary===''?'':Number(e.salary)}));
+const sameList=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const unfinished=()=>state.employees.some(e=>!isBlank(e)&&(!/^\p{L}/u.test(e.name.trim())||!isWhole(e.salary)));
+function setStatus(text,bad=false){$('syncStatus').textContent=text;$('syncStatus').className=bad?'status error':'help'}
+function showConnection(){const on=!!state.connection;$('connectForm').classList.toggle('hidden',on);$('connectedActions').classList.toggle('hidden',!on);if(!on){$('conflict').classList.add('hidden');if(!storageFailed)setStatus('Not connected. Names and basic salaries are saved in this browser only.')}}
+
+async function callSheet(action,data={}){
+  // text/plain keeps this a simple request; Apps Script cannot answer a CORS preflight.
+  const response=await fetch(state.connection.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:state.connection.key,action,...data}),signal:AbortSignal.timeout(30000)});
+  const result=await response.json();
+  if(!result.ok&&!result.conflict){const error=new Error(result.error||'The Google Sheet refused the request.');error.fromSheet=true;throw error}
+  result.employees=result.employees.map(e=>({name:properCase(e.name),salary:e.salary===''?'':Number(e.salary)}));
+  return result;
+}
+// Takes the sheet's list, keeping this month's figures for everyone who is still on it.
+function adopt(list){
+  const left=[...state.employees];
+  state.employees=list.map(item=>{const i=left.findIndex(e=>properCase(e.name)===item.name),old=i<0?null:left.splice(i,1)[0];return {id:old?old.id:newId(),name:item.name,salary:String(item.salary)}});
+  state.base=list;save();renderRows();
+}
+
+let busy=false,again=false,allowed=false;
+async function sync(keep){
+  if(!allowed||!state.connection)return;
+  if(busy){again=again||keep||true;return}
+  busy=true;setStatus('Syncing with the Google Sheet…');
+  try{
+    const connection=state.connection,sheet=(await callSheet('read')).employees;
+    if(state.connection!==connection)return;
+    const page=roster(),base=state.base;
+    const pageChanged=!base?page.length>0:!sameList(page,base);
+    const sheetChanged=!base?sheet.length>0:!sameList(sheet,base);
+    const sheetEmptied=!sheet.length&&page.length>0&&!!base?.length;
+    $('conflict').classList.add('hidden');
+    if(sameList(page,sheet)){state.base=sheet;save()}
+    else if(keep==='sheet'||(!keep&&!pageChanged&&!sheetEmptied))adopt(sheet);
+    else if(!keep&&(sheetChanged||sheetEmptied)){$('conflict').classList.remove('hidden');setStatus('Waiting for you to choose which employee list to keep. This page’s list is saved in this browser.',true);return}
+    else if(unfinished()){setStatus('Saved in this browser. The Google Sheet will update once every row has a name and a basic salary.');return}
+    else{
+      const result=await callSheet('save',{employees:page,expected:sheet});
+      if(state.connection!==connection)return;
+      if(result.conflict){again=true;return}
+      state.base=page;save();
+    }
+    setStatus('Google Sheet is up to date. Last synced at '+new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})+'.');
+  }catch(e){
+    console.warn('Google Sheet sync failed.',e);
+    setStatus(e.fromSheet?e.message+' The list saved in this browser is being used.':'The Google Sheet could not be reached. The list saved in this browser is being used, and changes will be sent when the sheet is reachable again.',true);
+  }finally{
+    busy=false;
+    if(again){const next=again;again=false;sync(next===true?undefined:next)}
+    if(storageFailed)save();
+  }
+}
+$('connectForm').addEventListener('submit',ev=>{
+  ev.preventDefault();const url=$('sheetUrl').value.trim(),key=$('sheetKey').value.trim();
+  if(!/^https:\/\/script\.google\.com\/[\w\-./]+\/exec$/.test(url)){setStatus('Paste the web app URL. It starts with https://script.google.com/ and ends with /exec.',true);return}
+  if(!key){setStatus('Paste the access key that the setup step showed.',true);return}
+  state.connection={url,key};state.base=null;$('sheetKey').value='';save();showConnection();sync();
+});
+$('disconnect').addEventListener('click',()=>{if(!confirm('Disconnect from the Google Sheet? The list stays in this browser and in the sheet.'))return;$('sheetUrl').value=state.connection.url;state.connection=null;state.base=null;save();showConnection()});
+$('reloadSheet').addEventListener('click',()=>sync());
+$('useSheet').addEventListener('click',()=>sync('sheet'));
+$('usePage').addEventListener('click',()=>sync('page'));
+window.addEventListener('online',()=>sync());
+
+/* ---------- PDF ---------- */
+function validate(){
+  clearErrors();const problems=[];const fail=(input,text)=>{input.setAttribute('aria-invalid','true');problems.push({input,text})};
+  const info=monthInfo();if(!info)fail($('month'),'Select the month and year.');
+  for(const id of ['exhibitions','leaves'])if(!isWhole($(id).value))fail($(id),'Month details must be whole numbers.');
+  const people=state.employees.filter(e=>!isBlank(e));
+  for(const e of people){
+    const tr=document.querySelector(`#rows tr[data-id="${e.id}"]`),input=f=>tr.querySelector(`[data-field=${f}]`),who=properCase(e.name)||'Unnamed employee',before=problems.length;
+    if(!/^\p{L}/u.test(e.name.trim()))fail(input('name'),'Every employee needs a name that starts with a letter.');
+    if(!isWhole(e.salary)||+e.salary===0)fail(input('salary'),`${who}: enter the basic salary as a whole number.`);
+    if(!isWhole(input('absents').value)||(info&&+input('absents').value>info.days))fail(input('absents'),`${who}: enter the number of absents, up to the days in the month.`);
+    if(!isWhole(input('advance').value))fail(input('advance'),`${who}: enter the advance as a whole number (0 if none).`);
+    if(!isWhole(input('overtime').value))fail(input('overtime'),`${who}: overtime must be a whole number.`);
+    for(const f of ['exhibitions','leaves'])if(input(f).validity.badInput||(input(f).value!==''&&!isWhole(input(f).value)))fail(input(f),`${who}: exhibitions and paid leaves must be whole numbers.`);
+    if(problems.length===before&&info){const c=calculate(e);if(!c)problems.push({input:$('leaves'),text:`${who}: exhibitions and paid leaves are more than the days available.`});else if(c.net<0)fail(input('advance'),`${who}: net pay is below zero. Check the advance.`)}
+  }
+  if(!people.length)problems.push({input:$('addRow'),text:'Add at least one employee.'});
+  if(!problems.length)return people.map(e=>calculate({...e,name:properCase(e.name)}));
+  $('formError').textContent=[...new Set(problems.map(p=>p.text))].join('\n');$('formError').classList.remove('hidden');problems[0].input.focus();return null;
+}
+
+const FONT_BASE='https://cdn.jsdelivr.net/gh/notofonts/notofonts.github.io@noto-monthly-release-24.9.1/fonts/NotoSans/hinted/ttf/NotoSans-';
+let fontsPromise;
+async function loadFonts(){
+  const load=async style=>{const response=await fetch(FONT_BASE+style+'.ttf');if(!response.ok)throw new Error('Noto Sans font download failed');const bytes=new Uint8Array(await response.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(binary)};
+  return Promise.all([load('Regular'),load('Bold')]);
+}
+
+const PURPLE=[126,98,164],INK=[48,40,57],LINE=[190,170,212],LIGHT=[238,231,246],WHITE=[255,255,255];
+const LEFT=17.5,COLS=[56.5,31,56.5,31],ROW=6.4,SLOT=92,TOP=12;
+function drawSlip(doc,font,s,info,top){
+  const x=COLS.reduce((a,w)=>[...a,a.at(-1)+w],[LEFT]),width=x[4]-x[0],pad=1.8;
+  const box=(left,y,w,h,fill)=>{doc.setDrawColor(...LINE);doc.setLineWidth(.25);if(fill)doc.setFillColor(...fill);doc.rect(left,y,w,h,fill?'FD':'S')};
+  const text=(value,left,y,{size=9,bold=false,color=INK,align='left',max}={})=>{doc.setFont(font,bold?'bold':'normal');doc.setTextColor(...color);doc.setFontSize(size);if(max)while(doc.getTextWidth(value)>max&&size>5)doc.setFontSize(size-=.25);doc.text(value,left,y,{align,baseline:'middle'})};
+  const amount=(n,y,bold)=>{const size=9,value=n===0?'-':Math.abs(n).toLocaleString('en-IN',{minimumFractionDigits:2});text(font==='helvetica'?'Rs.':'₹',x[1]+pad,y,{size,bold});text(n<0?`(${value})`:value,x[2]-pad,y,{size,bold,align:'right'})};
+  let y=top;
+  box(x[0],y,width,14);
+  text('M/S LIGHTWORKERS BRAHAMAPUTRA',x[0]+width/2,y+5,{size:13,bold:true,color:PURPLE,align:'center'});
+  text('4TH FLOOR, ADVIKA TOWER, MG ROAD, PAN BAZAAR, GUWAHATI, ASSAM - 781001',x[0]+width/2,y+10.7,{size:8,align:'center'});y+=14;
+  box(x[0],y,width,ROW,PURPLE);text('Pay Slip: '+info.short,x[0]+width/2,y+ROW/2,{bold:true,color:WHITE,align:'center'});y+=ROW;
+  box(x[0],y,x[2]-x[0],ROW,LIGHT);box(x[2],y,x[4]-x[2],ROW,LIGHT);
+  text('Employee Name',(x[0]+x[2])/2,y+ROW/2,{bold:true,color:PURPLE,align:'center'});text(s.name,x[2]+pad,y+ROW/2,{bold:true,max:x[4]-x[2]-2*pad});y+=ROW;
+  // The two rows under Additions/Deductions stay blank, as in the sheet, unless there is something to show.
+  const leftRows=[['Basic Salary',s.basic],['Additions/Deductions',s.adjustment,true]];
+  if(s.overtime)leftRows.push(['Overtime',s.overtime,true]);if(s.advance)leftRows.push(['Advance',-s.advance,true]);
+  for(let i=0;i<4;i++){const row=leftRows[i],ry=y+i*ROW;box(x[0],ry,COLS[0],ROW);box(x[1],ry,COLS[1],ROW);if(row){text(row[0],x[0]+pad,ry+ROW/2);amount(row[1],ry+ROW/2,row[2])}}
+  const rightRows=[['Mondays in Month',s.mondays],['Exhibitions, Etc.',s.exhibitions],['Paid Leaves Allowed',s.leaves],['Number of Working Days',s.working],['Number of Days Present',s.present],s.extra?[`Additional Days ${s.extra>0?'Worked':'Absent'}`,Math.abs(s.extra)]:null];
+  rightRows.forEach((row,i)=>{const ry=y+i*ROW;box(x[2],ry,COLS[2],ROW);box(x[3],ry,COLS[3],ROW);if(row){text(row[0],x[2]+pad,ry+ROW/2);text(String(row[1]),x[4]-pad,ry+ROW/2,{align:'right'})}});
+  y+=4*ROW;box(x[0],y,COLS[0],2*ROW,LIGHT);box(x[1],y,COLS[1],2*ROW,LIGHT);
+  text('Net Pay for the month of',x[0]+COLS[0]/2,y+ROW*.62,{bold:true,align:'center'});text(`${info.name} ${info.year}`,x[0]+COLS[0]/2,y+ROW*1.4,{bold:true,align:'center'});amount(s.net,y+ROW,true);
+  y+=2*ROW+12;doc.setDrawColor(...PURPLE);doc.setLineWidth(.3);doc.line(x[0],y,x[1],y);doc.line(x[2],y,x[3],y);
+  text('Employer Signature',x[0],y+3.5);text('Employee Signature',x[3],y+3.5,{align:'right'});
+}
+async function generatePdf(){
+  const slips=validate();if(!slips)return;
+  if(!window.jspdf?.jsPDF){alert('PDF library could not be loaded. Check your internet connection and try again.');return}
+  const info=monthInfo(),button=$('pdfBtn');button.disabled=true;
+  try{
+    const doc=new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true});let font='helvetica';
+    try{const [regular,bold]=await (fontsPromise??=loadFonts());doc.addFileToVFS('NotoSans-Regular.ttf',regular);doc.addFont('NotoSans-Regular.ttf','NotoSans','normal');doc.addFileToVFS('NotoSans-Bold.ttf',bold);doc.addFont('NotoSans-Bold.ttf','NotoSans','bold');font='NotoSans'}catch(e){fontsPromise=null;console.warn('Noto Sans unavailable; using Helvetica.',e)}
+    slips.forEach((s,i)=>{if(i&&i%3===0)doc.addPage();drawSlip(doc,font,s,info,TOP+(i%3)*SLOT)});
+    doc.save(`LWKS Pay Slip for ${info.file}.pdf`);
+  }catch(e){console.error(e);alert('The PDF could not be created. Please try again.')}
+  finally{button.disabled=false}
+}
+$('pdfBtn').addEventListener('click',generatePdf);
+
+/* ---------- Admin access ----------
+   Nothing is filled in or synced until the server confirms that the admin is signed in. */
+let started=false;
+document.addEventListener('signinstatus',ev=>{
+  const {state:signIn,isAdmin,error}=ev.detail;allowed=isAdmin===true;
+  $('accessGate').classList.toggle('hidden',allowed);$('protectedContent').classList.toggle('hidden',!allowed);
+  if(allowed){if(!started){started=true;$('month').value=previousMonth();showMonth();showConnection();sync()}return}
+  $('gateTitle').textContent=signIn==='error'?'Sign-in could not be checked':'Contact admin for access to this page';
+  $('gateText').textContent=signIn==='in'?'The account you are signed in with does not have access.':signIn==='out'?'If you are the admin, use the Sign in button at the top right.':error||'Check your internet connection and reload the page.';
+});
+</script>
+<script src="sign-in-status.js"></script>
+</body>
+</html>
