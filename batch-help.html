@@ -39,10 +39,10 @@
     </section>
 
     <details class="card" id="setup">
-      <summary><div><h2>Full setup guide and script details</h2><p class="summary-line">Installing and updating the script, what to do if the form does not show, and exactly what the script does.</p></div></summary>
+      <summary><div><h2>Full setup guide and script details</h2><p class="summary-line">Installing and updating the script, what to do if the status box does not show, and exactly what the script does.</p></div></summary>
 
       <h3>Install (Microsoft Edge, one time)</h3>
-      <p>Installing Tampermonkey alone does nothing; the form only appears after the script is added to it. The repository is private, so there is no one-click install link: copy and paste the script once.</p>
+      <p>Installing Tampermonkey alone does nothing; it only works after the script is added to it. The repository is private, so there is no one-click install link: copy and paste the script once.</p>
 
       <h3>Step 1: Install Tampermonkey</h3>
       <p>Go to <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener">https://www.tampermonkey.net/</a> and click the download / install button for your browser (Microsoft Edge or Chrome). It takes you to Edge Add-ons or the Chrome Web Store: click <strong>Get</strong> / <strong>Add to Chrome</strong>.</p>
@@ -69,10 +69,10 @@
         <li>Click <strong>Details</strong> under Tampermonkey. If you see <strong>Allow user scripts</strong>, turn it on.</li>
       </ol>
 
-      <h3>Step 5: See the form</h3>
-      <p>Open or refresh <a href="https://organisers.worldpranichealing.com/" target="_blank" rel="noopener">https://organisers.worldpranichealing.com/</a>. A purple box titled <strong>⚡ Batch Scheduler</strong> appears in the <strong>bottom-right corner</strong>. That is the form. Pick the From date, check the course, and press <strong>▶ Start</strong>. Click the box's title bar to minimise it.</p>
+      <h3>Step 5: See the status box</h3>
+      <p>Open or refresh <a href="https://organisers.worldpranichealing.com/" target="_blank" rel="noopener">https://organisers.worldpranichealing.com/</a>. A purple box titled <strong>⚡ Batch Scheduler</strong> appears in the <strong>bottom-right corner</strong>. It shows the batch details and the progress; there is nothing to fill in there. The details come from the <a href="batch-scheduler.html">Batch Scheduler page</a>. Click the box's title bar to minimise it.</p>
 
-      <h3>If the form does not show</h3>
+      <h3>If the box does not show</h3>
       <ul>
         <li>Click the Tampermonkey icon while on the portal. It should list <strong>WPHF Batch Scheduler (Instructor)</strong> with its switch on.</li>
         <li>If the script is not listed, the paste or save in Step 3 did not take: repeat it.</li>
@@ -83,13 +83,13 @@
       <p>Open Tampermonkey's <strong>Dashboard</strong>, click the script's name, select all (<strong>Ctrl+A</strong>), paste the new version from GitHub (<strong>Ctrl+V</strong>), save (<strong>Ctrl+S</strong>), then refresh the portal. The panel title shows the running version (for example <strong>v1.1.2</strong>). If it still shows the old number, the new copy was not saved: open the script again and check the <code>@version</code> line at the top.</p>
 
       <h3>If a step fails</h3>
-      <p>If it stopped on the batch's page or its Edit page, fix that step by hand if needed and press <strong>Start</strong> again there: it carries on with that same batch instead of creating a new one.</p>
+      <p>If it stopped on the batch's page or its Edit page, fix that step by hand if needed and press <strong>▶ Continue</strong> there: it carries on with that same batch instead of creating a new one.</p>
       <p>The log says which step failed and lists the page's fields (“Page fields: …”). Take a screenshot of the log, finish that step by hand, and send the screenshot so the script can be adjusted.</p>
 
       <h3>What the script does, in detail</h3>
-      <p>The script adds a small <strong>Batch Scheduler</strong> form to the bottom-right of the Organiser Portal and, when you press <strong>Start</strong>, does:</p>
+      <p>The script takes the batch details from the <a href="batch-scheduler.html">Batch Scheduler page</a>, shows them in a small <strong>Batch Scheduler</strong> box at the bottom-right of the Organiser Portal and, after you press <strong>OK</strong> on the summary, does:</p>
       <ol>
-        <li>Logs in (if on the login page) using the browser's saved login, or the optional login in the form.</li>
+        <li>Logs in (if on the login page) using the browser's saved login.</li>
         <li>Create Batch → Schedule batch as a Instructor.</li>
         <li>Fills From date, To date (From + 1 unless you change it), Course, India / Assam / Guwahati, Town = Guwahati → Submit.
           <ul>
@@ -104,16 +104,16 @@
         <li>Scrolls up, clicks the copy icon next to <strong>Public Link</strong>, takes the code after the last “/” of the copied link, and opens WhatsApp in a new tab with <code style="white-space:normal;word-break:break-all">https://api.whatsapp.com/send?phone=917578039696&amp;text=Hello…https://mcks.ph/&lt;code&gt;</code>.</li>
       </ol>
       <p>Progress is shown in the log box. <strong>Stop</strong> halts it at any time.</p>
-      <div class="warn"><strong>Keep the portal tab in front until it says All done.</strong> The job ends if you switch to another tab, minimise the window or close the portal; it does not continue by itself later. Press <strong>Start</strong> to begin again (on the batch's own page it carries on with that batch). Login is tried once: if it fails, the job stops. If a fee row is missing, the job stops with ❌ instead of finishing.</div>
+      <div class="warn"><strong>Keep the portal tab in front until it says All done.</strong> The job ends if you switch to another tab, minimise the window or close the portal; it does not continue by itself later. Press <strong>▶ Continue</strong> to begin again with the same details (on the batch's own page it carries on with that batch). Login is tried once: if it fails, the job stops. If a fee row is missing, the job stops with ❌ instead of finishing.</div>
 
-      <h3>Batch Scheduler web page (optional)</h3>
-      <p>The <a href="batch-scheduler.html">Batch Scheduler page</a> (linked from Centre Related Work) is the same form as a full page, in the style of the Healing Entry page. Fill it and press <strong>Open portal &amp; schedule</strong>: the Organiser Portal opens in a new tab with the details in its address, the script shows a summary, and after you press <strong>OK</strong> it runs all the steps above. The page only works in a browser that has this script (v1.5.0 or newer) installed. It remembers your fees, venue and place for next time; <strong>Reset to defaults</strong> clears them.</p>
+      <h3>Batch Scheduler web page</h3>
+      <p>The <a href="batch-scheduler.html">Batch Scheduler page</a> (linked from Centre Related Work) is the only place where the batch details are entered. Fill it and press <strong>Open portal &amp; schedule</strong>: the Organiser Portal opens in a new tab with the details in its address, the script shows a summary, and after you press <strong>OK</strong> it runs all the steps above. The page only works in a browser that has this script (v1.5.0 or newer) installed. It remembers your fees, venue and place for next time; <strong>Reset to defaults</strong> clears them.</p>
       <p>When the page opens it checks that the script is installed; if not, it stays on the page, shows a button to the <a href="#manual">manual steps</a> and collapses the form (click <strong>Batch form</strong> to open it). After you press <strong>Open portal &amp; schedule</strong>, the page asks whether the script ran okay. After <strong>Yes</strong>, that browser does not show the setup message or the question again.</p>
 
       <h3>Notes</h3>
       <ul>
-        <li>Browsers hide a saved password from scripts until you click on the page. If login does not go through, the job stops: click once into the password box and sign in by hand, then press <strong>Start</strong>. Or fill <strong>Login (optional)</strong> in the form (kept inside Tampermonkey on this computer only).</li>
-        <li>If a step fails, the log says which one; finish it by hand, or fix the form and press Start again.</li>
+        <li>Browsers hide a saved password from scripts until you click on the page. If login does not go through, the job stops: click once into the password box and sign in by hand, then press <strong>▶ Continue</strong>.</li>
+        <li>If a step fails, the log says which one; fix it by hand and press <strong>▶ Continue</strong>. To change the details, send the batch again from the <a href="batch-scheduler.html">Batch Scheduler page</a>.</li>
       </ul>
     </details>
 
@@ -151,7 +151,7 @@
         <li>Copies the class link next to <strong>Public Link</strong> and opens a WhatsApp message with it in a new tab. Press send in WhatsApp.</li>
       </ol>
 
-      <div class="note"><strong>If it stops with ❌:</strong> the log says which step failed. Finish that step by hand (see the step-by-step guide below), then either finish the rest by hand, or open the batch's <strong>Edit Batch Details</strong> page and press <strong>▶ Start</strong> in the Batch Scheduler box. On a batch page it carries on with that batch instead of creating a new one. <strong>■ Stop</strong> halts it at any time.</div>
+      <div class="note"><strong>If it stops with ❌:</strong> the log says which step failed. Finish that step by hand (see the step-by-step guide below), then either finish the rest by hand, or open the batch's <strong>Edit Batch Details</strong> page and press <strong>▶ Continue</strong> in the Batch Scheduler box. On a batch page it carries on with that batch instead of creating a new one. <strong>■ Stop</strong> halts it at any time.</div>
       <div class="warn"><strong>Nothing happens when the portal opens?</strong> Tampermonkey or the script is not set up in this browser, or the script is older than v1.5.0 (the version shows in the purple box's title). Set it up with the <a href="#setup">full setup guide</a>, or schedule the batch by hand below.</div>
     </details>
 
@@ -243,7 +243,7 @@
     <section class="card">
       <h2>If something does not work</h2>
       <ul>
-        <li>If login fails, the script stops after one try. Click once inside the password box, press <strong>Login to Dashboard</strong>, then press <strong>▶ Start</strong> in the purple box; browsers keep saved passwords hidden until you click on the page.</li>
+        <li>If login fails, the script stops after one try. Click once inside the password box, press <strong>Login to Dashboard</strong>, then press <strong>▶ Continue</strong> in the purple box; browsers keep saved passwords hidden until you click on the page.</li>
         <li>If the browser blocks the new tab, allow pop-ups for this site and press the button again.</li>
         <li>If you make a test batch by mistake, open it and use the red <strong>Cancel Batch</strong> button.</li>
         <li>If the purple box shows ❌, take a screenshot of its log and send it to the person who manages the site.</li>

@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         WPHF Batch Scheduler (Instructor)
 // @namespace    lwksbr.batch-automation
-// @version      1.6.0
-// @description  Adds a form to the Organiser Portal and schedules an instructor batch step by step: login, create batch, venue, registration end times, control switches.
+// @version      1.7.0
+// @description  Takes the batch details from the Batch Scheduler web page and schedules an instructor batch on the Organiser Portal step by step: login, create batch, venue, registration end times, control switches.
 // @match        https://organisers.worldpranichealing.com/*
 // @match        *://*/batch-scheduler*
 // @run-at       document-start
@@ -102,7 +102,6 @@
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const pad = (n) => String(n).padStart(2, '0');
   const parseISO = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
-  const toISO = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
   const ddmmyyyy = (d) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
   const portalDateTime = (d, time) => `${pad(d.getDate())} ${MONTHS[d.getMonth()]} ${d.getFullYear()} ${time}`;
@@ -123,7 +122,7 @@
   /** Returns a message if the settings cannot be used, otherwise ''. */
   function settingsProblem(st) {
     const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
-    if (!isDate(st.fromDate)) return 'Please choose a From date.';
+    if (!isDate(st.fromDate)) return 'No batch details yet. Fill the form on the Batch Scheduler page and press “Open portal & schedule”.';
     if (st.fromDate === todayIST()) return 'From date cannot be today (IST). Please choose a later date.';
     if (st.fromDate < todayIST()) return 'From date is in the past (IST). Please choose a later date.';
     if (st.toDate && !isDate(st.toDate)) return 'To date is not a valid date.';
@@ -485,7 +484,7 @@
     const row = await waitFor(() => (feeTables()[tableIdx] || [])[rowIdx], `${name} in the fees table`, 10000).catch(() => null);
     if (!row) {
       if (stopped()) throw new Error('stopped');
-      throw new Error(`Fees: ${name} was not found, so its fee was NOT set. Add or fix that row by hand, then press Start on this page to finish the rest.`);
+      throw new Error(`Fees: ${name} was not found, so its fee was NOT set. Add or fix that row by hand, then press Continue on this page to finish the rest.`);
     }
     const btn = editButtonIn(row);
     if (!btn) throw new Error(`Fees: edit (pen) button not found for ${name}.`);
@@ -620,7 +619,7 @@
    * Steps
    * ------------------------------------------------------------------ */
   const LOGIN_FAILED = 'Login did not go through. It was tried once and will not be tried again. ' +
-    'Sign in by hand (click into the password box first), then press Start.';
+    'Sign in by hand (click into the password box first), then press Continue.';
 
   async function stepLogin(s) {
     log('Logging in…');
@@ -909,12 +908,12 @@
     const fresh = Date.now() - GM_getValue(K_BEAT, 0) < BEAT_MAX;
     if (job.tab === TAB && fresh) return;
     if (job.tab !== TAB && fresh && document.hidden) return; // opened in the background; the job's own tab is still in front
-    endJob('The previous job was ended because its portal tab was closed or left. Press Start to begin again.');
+    endJob('The previous job was ended because its portal tab was closed or left. Press Continue, or send the batch again from the Batch Scheduler page.');
   }
 
   function onHidden() {
     if (!document.hidden || leaving || finishing || !myJob()) return;
-    endJob('■ Stopped: you left the portal tab. Check what was already done on the portal before you press Start again.');
+    endJob('■ Stopped: you left the portal tab. Check what was already done on the portal before you press Continue.');
   }
 
   async function resume() {
@@ -952,7 +951,7 @@
     } catch (e) {
       if (e.message !== 'stopped' && !stopped()) {
         log('❌ ' + e.message);
-        log('Stopped. Finish this step by hand, or fix the form and press Start again.');
+        log('Stopped. Fix this step by hand and press Continue, or send the batch again from the Batch Scheduler page.');
         setJob(null);
         setStatus('Error');
       } else if (!getJob()) setStatus('Stopped');
@@ -962,12 +961,13 @@
       finishing = false;
       runId = null;
       const next = myJob();
-      if (next && next.id !== done) setTimeout(resume, 0); // Stop, then Start again while the old run was ending
+      if (next && next.id !== done) setTimeout(resume, 0); // Stop, then Continue while the old run was ending
     }
   }
 
   /* ------------------------------------------------------------------ *
-   * Panel (the "form")
+   * Panel: status, progress log, Continue and Stop.
+   * The batch details come only from the Batch Scheduler web page.
    * ------------------------------------------------------------------ */
   function log(msg) {
     const lines = GM_getValue(K_LOG, []);
@@ -983,13 +983,48 @@
   }
   function setStatus(t) { const el = document.getElementById('wph-status'); if (el) el.textContent = t; }
 
+  /** The batch details as short lines, for the panel and the confirmation boxes. */
+  function batchLines(st) {
+    const d = resolveDates(st);
+    return [
+      `Course: ${st.course}`,
+      `Dates: ${ddmmyyyy(d.from)} to ${ddmmyyyy(d.to)}`,
+      `Place: ${st.town}, ${st.city}, ${st.state} · Venue: ${st.venue}`,
+      `Fees: class ₹${st.classFee}, late ₹${st.lateFee}, reviewer ₹${st.reviewerFee}`,
+      `Registration ends: offline ${d.offlineEnd}, online ${d.onlineEnd}`,
+    ];
+  }
+
+  /** Show the batch details last received from the web page. */
+  function renderBatch() {
+    const box = document.getElementById('wph-batch');
+    if (!box) return;
+    const st = getSettings();
+    box.textContent = st.fromDate ? batchLines(st).join('\n')
+      : 'No batch details yet. Fill the form on the Batch Scheduler page and press “Open portal & schedule”.';
+  }
+
+  /** Carry on after a stop, with the details last received from the web page. */
+  function continueBatch() {
+    if (myJob()) { log('Already running.'); return; }
+    const st = getSettings();
+    const problem = settingsProblem(st);
+    if (problem) { alert('Batch Scheduler: ' + problem); return; }
+    // On a batch page already? Carry on with that batch instead of creating a new one.
+    const onEdit = /\/batching/i.test(location.pathname);
+    const onBatch = /\/batch\/\d+/i.test(location.pathname);
+    const step = onEdit ? 'editing' : onBatch ? 'submitted' : 'start';
+    const ask = step === 'start' ? 'Create a NEW batch with these details?' : 'Continue with the batch open on this page, using these details?';
+    if (!confirm([ask, '', ...batchLines(st)].join('\n'))) return;
+    GM_setValue(K_LOG, []);
+    startJob(step, st);
+    setStatus('Running');
+    log(step === 'start' ? 'Started.' : 'Started: continuing with the batch open on this page.');
+    resume();
+  }
+
   function buildPanel() {
     if (document.getElementById(PANEL_ID)) return;
-    const s = getSettings();
-    // Default From: the saved date if it is still after today (IST), otherwise tomorrow.
-    const tomorrow = toISO(addDays(parseISO(todayIST()), 1));
-    const fromDefault = s.fromDate && s.fromDate > todayIST() ? s.fromDate : tomorrow;
-    if (s.fromDate !== fromDefault) s.toDate = '';
     const wrap = document.createElement('div');
     wrap.id = PANEL_ID;
     wrap.innerHTML = `
@@ -999,44 +1034,17 @@
 #${PANEL_ID} header b{font-size:14px}
 #${PANEL_ID} .body{padding:10px 12px;max-height:70vh;overflow-y:auto;overflow-x:hidden}
 #${PANEL_ID}.min .body{display:none}
-#${PANEL_ID} label{display:block;margin:6px 0 2px;font-weight:600;font-size:12px;color:#4a1f3d}
-#${PANEL_ID} input,#${PANEL_ID} select{width:100%;box-sizing:border-box;padding:5px 7px;border:1px solid #ccc;border-radius:6px;font:inherit}
-#${PANEL_ID} .row{display:flex;gap:6px}#${PANEL_ID} .row>div{flex:1}
-#${PANEL_ID} .hint{font-size:11px;color:#777}
-#${PANEL_ID} details{margin-top:8px}#${PANEL_ID} summary{cursor:pointer;color:#4a1f3d;font-weight:600}
 #${PANEL_ID} .btns{display:flex;gap:6px;margin-top:10px}
 #${PANEL_ID} button{flex:1;padding:7px;border:0;border-radius:6px;font:inherit;font-weight:600;cursor:pointer}
 #${PANEL_ID} .go{background:#2a9d8f;color:#fff}#${PANEL_ID} .stop{background:#e76f51;color:#fff}#${PANEL_ID} .clr{background:#eee;flex:0 0 60px}
+#wph-batch{white-space:pre-wrap;font-size:12px}
 #wph-log{margin-top:8px;height:120px;overflow:auto;white-space:pre-wrap;background:#f7f3f7;border-radius:6px;padding:6px;font:11px/1.35 Consolas,monospace}
 </style>
 <header id="wph-head"><b>⚡ Batch Scheduler <small style="opacity:.7;font-weight:400">v${typeof GM_info !== 'undefined' ? GM_info.script.version : ''}</small></b><span id="wph-status">${myJob() ? 'Running' : 'Ready'}</span></header>
 <div class="body">
-  <div class="row">
-    <div><label>From date</label><input id="wph-from" type="date" min="${tomorrow}" value="${fromDefault}"></div>
-    <div><label>To date</label><input id="wph-to" type="date" value="${s.toDate || ''}"></div>
-  </div>
-  <div class="hint" id="wph-datehint"></div>
-  <label>Course</label>
-  <select id="wph-course">${COURSES.map((c) => `<option${c === s.course ? ' selected' : ''}>${c}</option>`).join('')}</select>
-  <label>Venue search</label><input id="wph-venue" value="${s.venue}">
-  <div class="row">
-    <div><label>Class fee</label><input id="wph-fee1" type="number" min="0" value="${s.classFee}"></div>
-    <div><label>Late reg. fee</label><input id="wph-fee2" type="number" min="0" value="${s.lateFee}"></div>
-    <div><label>Reviewer fee</label><input id="wph-fee3" type="number" min="0" value="${s.reviewerFee}"></div>
-  </div>
-  <details><summary>Place</summary>
-    <div class="row"><div><label>Country</label><input id="wph-country" value="${s.country}"></div>
-    <div><label>State</label><input id="wph-state" value="${s.state}"></div></div>
-    <div class="row"><div><label>City</label><input id="wph-city" value="${s.city}"></div>
-    <div><label>Town</label><input id="wph-town" value="${s.town}"></div></div>
-  </details>
-  <details><summary>Login (optional)</summary>
-    <div class="hint">Only needed if the browser's saved login is not picked up. Stored inside Tampermonkey on this computer.</div>
-    <label>Email</label><input id="wph-email" type="email" value="${s.email}">
-    <label>Password</label><input id="wph-pass" type="password" value="${s.password}">
-  </details>
+  <div id="wph-batch"></div>
   <div class="btns">
-    <button class="go" id="wph-go">▶ Start</button>
+    <button class="go" id="wph-go" title="Carry on after a stop">▶ Continue</button>
     <button class="stop" id="wph-stop">■ Stop</button>
     <button class="clr" id="wph-clr" title="Clear log">Clear</button>
   </div>
@@ -1047,47 +1055,10 @@
     const $id = (i) => document.getElementById(i);
     if (GM_getValue('wph_min', false) && !myJob()) wrap.classList.add('min');
     $id('wph-head').onclick = () => { wrap.classList.toggle('min'); GM_setValue('wph_min', wrap.classList.contains('min')); };
-
-    const read = () => ({
-      fromDate: $id('wph-from').value, toDate: $id('wph-to').value,
-      course: $id('wph-course').value, venue: $id('wph-venue').value.trim(),
-      classFee: $id('wph-fee1').value.trim(), lateFee: $id('wph-fee2').value.trim(), reviewerFee: $id('wph-fee3').value.trim(),
-      country: $id('wph-country').value.trim(), state: $id('wph-state').value.trim(),
-      city: $id('wph-city').value.trim(), town: $id('wph-town').value.trim(),
-      email: $id('wph-email').value.trim(), password: $id('wph-pass').value,
-    });
-    const hint = () => {
-      const d = resolveDates(read());
-      $id('wph-datehint').textContent = `To = ${ddmmyyyy(d.to)} · Offline end ${d.offlineEnd} · Online end ${d.onlineEnd}`;
-    };
-    // Keep "To" = From + 1 unless the user changed To by hand.
-    $id('wph-from').addEventListener('change', () => {
-      if (!$id('wph-to').dataset.manual && $id('wph-from').value) {
-        $id('wph-to').value = toISO(addDays(parseISO($id('wph-from').value), 1));
-      }
-      hint();
-    });
-    $id('wph-to').addEventListener('change', () => { $id('wph-to').dataset.manual = '1'; hint(); });
-    if (!$id('wph-to').value && $id('wph-from').value) $id('wph-to').value = toISO(addDays(parseISO($id('wph-from').value), 1));
-    hint();
-
-    $id('wph-go').onclick = () => {
-      const st = read();
-      const problem = settingsProblem(st);
-      if (problem) { alert(problem); return; }
-      saveSettings(st);
-      GM_setValue(K_LOG, []);
-      // On a batch page already? Carry on with that batch instead of creating a new one.
-      const onEdit = /\/batching/i.test(location.pathname);
-      const onBatch = /\/batch\/\d+/i.test(location.pathname);
-      const step = onEdit ? 'editing' : onBatch ? 'submitted' : 'start';
-      startJob(step, st);
-      setStatus('Running');
-      log(step === 'start' ? 'Started.' : 'Started: continuing with the batch open on this page.');
-      resume();
-    };
+    $id('wph-go').onclick = continueBatch;
     $id('wph-stop').onclick = () => { setJob(null); setStatus('Stopped'); log('Stopped by you.'); };
     $id('wph-clr').onclick = () => { GM_setValue(K_LOG, []); renderLog(); };
+    renderBatch();
     renderLog();
   }
 
@@ -1102,23 +1073,13 @@
     const problem = settingsProblem(st);
     if (problem) { log('❌ From the web page: ' + problem); alert('Batch Scheduler: ' + problem); return; }
     if (getJob() && !confirm('A batch is already being scheduled. Stop it and start this new one?')) return;
-    const d = resolveDates(st);
-    const ok = confirm([
-      'Schedule this batch on the Organiser Portal?', '',
-      `Course: ${st.course}`,
-      `Dates: ${ddmmyyyy(d.from)} to ${ddmmyyyy(d.to)}`,
-      `Place: ${st.town}, ${st.city}, ${st.state} · Venue: ${st.venue}`,
-      `Fees: class ₹${st.classFee}, late ₹${st.lateFee}, reviewer ₹${st.reviewerFee}`,
-      `Registration ends: offline ${d.offlineEnd}, online ${d.onlineEnd}`,
-    ].join('\n'));
+    const ok = confirm(['Schedule this batch on the Organiser Portal?', '', ...batchLines(st)].join('\n'));
     if (!ok) { log('Batch from the web page was not started (you chose Cancel).'); return; }
     saveSettings(st);
     GM_setValue(K_LOG, []);
     startJob('start', st);
-    // Refresh the panel so it shows the values from the web page.
-    const old = document.getElementById(PANEL_ID);
-    if (old) old.remove();
-    buildPanel();
+    document.getElementById(PANEL_ID).classList.remove('min');
+    renderBatch();
     setStatus('Running');
     log('Started from the Batch Scheduler web page.');
   }

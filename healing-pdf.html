@@ -63,7 +63,8 @@
     <h2 class="inline-11696618">4. Summary preview &amp; deductions</h2>
     <button id="pdfBtn">Generate &amp; download PDF</button>
   </div>
-  <div class="notice">Check patient names and totals. Deductions can be entered per patient.</div>
+  <div class="notice pdf-block-notice hidden inline-56f43562" role="status"></div>
+  <div class="notice inline-56f43562">Check patient names and totals. Deductions can be entered per patient.</div>
   <div class="totals" id="totals"></div>
   <div class="table-wrap inline-56f43562">
     <table class="summary-table" id="summaryTable">
@@ -82,9 +83,11 @@
     <button id="pdfBtnBottom">Generate &amp; download PDF</button>
     <button class="secondary" id="backBtn">Back to healing log</button>
   </div>
+  <div class="notice pdf-block-notice hidden inline-56f43562" role="status"></div>
 <p class="small">Generating the PDF saves the reviewed report to the database when the selected month is editable. Locked months can be fetched and printed without changing their database records.</p>
 </section>
 </main></div>
+<p class="print-blocked-message">The current month cannot be printed. In case of any problem, please contact the admin.</p>
 <dialog id="periodDialog" class="card" style="margin:auto;max-width:min(480px,calc(100vw - 32px))" aria-labelledby="periodDialogText">
   <p id="periodDialogText"></p>
   <form method="dialog" class="actions"><button value="yes">Yes, clear and change</button><button value="no" class="secondary" autofocus>No, keep my data</button></form>
@@ -112,8 +115,14 @@ const $=id=>document.getElementById(id);
 let isAdmin=false,signedInEmail='';
 async function checkAccess(){const gate=$('signInGate');try{const response=await fetch('/api/access-status');if(response.redirected||new URL(response.url).hostname.endsWith('cloudflareaccess.com'))throw Error();const data=await response.json();if(!response.ok||!data.authenticated)throw Error();isAdmin=data.isAdmin===true;signedInEmail=data.email||'';syncMonthLock();gate.classList.add('hidden');$('protectedContent').classList.remove('hidden');loadHealers();}catch{gate.innerHTML='<h1>Sign in required</h1><p>Sign in first, then come back to this page and refresh.</p><a href="/api/access-status">Sign in</a>';}}
 checkAccess();
-function selectedMonthIsLocked(){const y=Number($('year').value),m=Number($('month').value);if(!y||!m)return false;const nowParts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit'}).formatToParts(new Date());const cy=Number(nowParts.find(p=>p.type==='year').value),cm=Number(nowParts.find(p=>p.type==='month').value);return y*12+(m-1)<cy*12+(cm-1)-1;}
-function syncMonthLock(){const locked=selectedMonthIsLocked(),readOnly=locked&&!isAdmin;$('monthLockStatus').classList.toggle('hidden',!locked);$('monthLockStatus').textContent=readOnly?`This month is locked. You can load the records and prepare or print the report. Only an admin account can edit it${signedInEmail?` (signed in as ${signedInEmail})`:''}.`:'Admin access enabled for this older month.';if(rows.length)renderLog();['addRowBtn','addRowBtnBottom','clearBtn','clearTopBtn','restoreBtn'].forEach(id=>{const el=$(id);if(el)el.disabled=readOnly;});}
+// Months from the current month (India time) to the selected one: 0 = current, -1 = previous. Null if not a valid selection.
+function selectedMonthOffset(){const y=Number($('year').value),m=Number($('month').value);if(!y||!m)return null;const nowParts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit'}).formatToParts(new Date());const cy=Number(nowParts.find(p=>p.type==='year').value),cm=Number(nowParts.find(p=>p.type==='month').value);return y*12+m-(cy*12+cm);}
+function selectedMonthIsLocked(){const offset=selectedMonthOffset();return offset!==null&&offset<-1;}
+// The current month is not finished, so only an admin can make its PDF (or a later month's). Everyone else can view the data.
+function pdfIsBlocked(){const offset=selectedMonthOffset();return offset!==null&&offset>=0&&!isAdmin;}
+const pdfBlockedMessage='The PDF cannot be generated for the current month. You can view the data and take a screenshot of it, but you cannot print it. Changes made on this page will not be saved. In case of any problem, please contact the admin.';
+function syncPdfBlock(){const blocked=pdfIsBlocked();['pdfBtn','pdfBtnBottom'].forEach(id=>{$(id).disabled=blocked;});document.querySelectorAll('.pdf-block-notice').forEach(el=>{el.textContent=blocked?pdfBlockedMessage:'';el.classList.toggle('hidden',!blocked);});document.body.classList.toggle('print-blocked',blocked);}
+function syncMonthLock(){const locked=selectedMonthIsLocked(),readOnly=locked&&!isAdmin;$('monthLockStatus').classList.toggle('hidden',!locked);$('monthLockStatus').textContent=readOnly?`This month is locked. You can load the records and prepare or print the report. Only an admin account can edit it${signedInEmail?` (signed in as ${signedInEmail})`:''}.`:'Admin access enabled for this older month.';if(rows.length)renderLog();['addRowBtn','addRowBtnBottom','clearBtn','clearTopBtn','restoreBtn'].forEach(id=>{const el=$(id);if(el)el.disabled=readOnly;});syncPdfBlock();}
 function reportReadOnly(){return selectedMonthIsLocked()&&!isAdmin;}
 // Report amounts are displayed as whole numbers: no grouping commas or decimal places.
 const money=n=>String(Math.round(Number(n||0)));
@@ -292,6 +301,7 @@ const pdfFontPromise=(async()=>{
  }
 })();
 async function makePDF(){
+ if(pdfIsBlocked()){syncPdfBlock();alert(pdfBlockedMessage);return}
  const healer=$('healerChoice').value.trim();
  if(!window.jspdf||!window.jspdf.jsPDF){alert('PDF library did not load. Please check your internet connection and reload this page.');return}
  if(typeof window.jspdf.jsPDF.API.autoTable!=='function'){alert('The PDF table library did not load. Please check your internet connection and reload this page.');return}
@@ -395,6 +405,7 @@ function topHeader(first=false){
    alert(e.message||'The PDF could not be generated. Please reload the page and try again.');
  } finally {
    pdfButtons.forEach((button,index)=>{button.disabled=false;button.textContent=buttonLabels[index]});
+   syncPdfBlock();
  }
 }
 $('pdfBtn').addEventListener('click',makePDF);$('pdfBtnBottom').addEventListener('click',makePDF);

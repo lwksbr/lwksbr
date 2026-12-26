@@ -99,6 +99,7 @@
         if (account.upiPhone) lines.push(`UPI Phone No.: ${account.upiPhone} ${account.upiPhoneNote || ''}`.trim());
         lines.push('', `Bank & Branch: ${account.bank}`, `Account Number: ${account.account}`, `IFSC Code: ${account.ifsc}`);
         if (account.cardPaymentUrl) lines.push('', `Credit/Debit Card & EMI: ${account.cardPaymentUrl}`);
+        lines.push('', 'Pls send a screenshot to *7578039696* after making a payment');
         return lines.join('\n');
       }
 

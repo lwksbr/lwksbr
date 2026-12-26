@@ -9,6 +9,7 @@
 
 /* Cash report: firm on each receipt, and one handover block per firm */
 .receipt-list{max-width:900px}.receipt-head,.receipt-row{grid-template-columns:1fr 1.6fr 1fr 44px}
+#openingBalance[readonly],#gaddiPrevious[readonly],#lockerPrevious[readonly]{background:#f4eef9;cursor:not-allowed}
 .handover-firm{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}.handover-firm h3{margin:0 0 10px;font-size:15px;color:var(--deep)}
 @media(max-width:720px){.receipt-head,.receipt-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px}.receipt-firm-head{display:none}.receipt-firm{grid-column:1/-1;order:-1}.receipt-row{margin-bottom:16px}}
 
@@ -43,6 +44,9 @@
 .inline-d6f2af6e{margin-top:14px}
 .inline-ac405864{justify-content:space-between;align-items:center;margin-top:0}
 .inline-f57fa3d1{margin-top:15px;max-width:600px}
+/* Current month: the browser's own Print shows only a message, unless an admin is signed in. */
+.print-blocked-message{display:none}
+@media print{.print-blocked>*{display:none!important}.print-blocked>.print-blocked-message{display:block!important}}
 
 /* ===== after_class_calc.html ===== */
 

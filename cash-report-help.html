@@ -20,19 +20,20 @@
         <li>the bank deposit details, if cash was deposited</li>
         <li>the petty cash expenses</li>
       </ul>
-      <div class="note"><strong>Use the same computer and browser every day.</strong> The previous balances are saved only in the browser where you made the last PDF.</div>
+      <div class="note"><strong>Use the same computer and browser every day.</strong> The previous balances are saved only in the browser where you made the PDF.</div>
       <div class="actions"><a class="button" href="cash_report_pdf_generator.html">Open Cash Report</a></div>
     </section>
 
     <section class="card">
       <h2>Step 1: Start the day's report</h2>
       <ol>
-        <li>If the last report is still on the form, select <strong>Clear form</strong>. This does not delete the saved balances.</li>
-        <li>Check the <strong>Report date</strong>. It is always today's date when the page opens. For another day's report, change it.</li>
-        <li>Select <strong>Load previous data</strong>. It fills in the last saved balances for the Centre Locker, Gaddi and petty cash.</li>
-        <li>Check that these balances match the actual cash. If one is wrong, type the correct amount.</li>
+        <li>Open the page. The form is empty and the <strong>Report date</strong> is today's date. For another day's report, change it first.</li>
+        <li>Look at <strong>Saved balances</strong>. If a report was made for the day before, its balances for the Centre Locker, Gaddi and petty cash are <strong>loaded automatically</strong>.</li>
+        <li>If the last report is older, for example after a holiday, select <strong>Load previous data</strong> to use its balances.</li>
+        <li>Check that these balances match the actual cash. Loaded balances are locked, so if one is wrong, follow the message shown below the two buttons to remake the earlier report.</li>
       </ol>
       <div class="note"><strong>First time on this browser?</strong> There is nothing to load yet, so type the three opening balances yourself.</div>
+      <div class="warn"><strong>Finish the report in one go.</strong> Refreshing or closing the page clears everything you typed. Only the balances from created PDFs are saved.</div>
     </section>
 
     <section class="card">
@@ -60,12 +61,12 @@
     </section>
 
     <section class="card">
-      <h2>Step 4: Cash at Centre Locker</h2>
+      <h2>Step 4: Cash in Centre Locker</h2>
       <ol>
-        <li><strong>Cash previously at Centre Locker:</strong> the last balance, filled in by Load previous data.</li>
-        <li><strong>Cash kept at Centre Locker:</strong> the cash put in today. Tick <strong>Use total received</strong> if all the cash received today was put in the locker.</li>
+        <li><strong>Cash previously in Centre Locker:</strong> the balance from the previous report.</li>
+        <li><strong>Cash kept in Centre Locker:</strong> the cash put in today. Tick <strong>Use total received</strong> if all the cash received today was put in the locker.</li>
         <li><strong>Cash taken from Centre Locker:</strong> the cash taken out today.</li>
-        <li>Check that the <strong>Balance at Centre Locker</strong> matches the cash in the locker.</li>
+        <li>Check that the <strong>Balance in Centre Locker</strong> matches the cash in the locker.</li>
       </ol>
       <div class="example"><strong>Example:</strong> Rs. 4,000 before + Rs. 10,000 kept − Rs. 6,000 taken = <strong>Rs. 8,000</strong> balance.</div>
     </section>
@@ -84,7 +85,7 @@
     <section class="card">
       <h2>Step 6: Cash at Gaddi</h2>
       <ol>
-        <li><strong>Cash previously at Gaddi:</strong> the last balance, filled in by Load previous data.</li>
+        <li><strong>Cash previously at Gaddi:</strong> the balance from the previous report.</li>
         <li><strong>Cash given at Gaddi:</strong> the cash given today. Tick <strong>Use total cash handed over</strong> if all the cash from Step 3 was given at Gaddi.</li>
         <li><strong>Cash withdrawn from Gaddi:</strong> the cash taken out today.</li>
         <li>Check that the <strong>Balance at Gaddi</strong> is correct.</li>
@@ -94,12 +95,12 @@
     <section class="card">
       <h2>Step 7: Petty Cash at Centre</h2>
       <ol>
-        <li><strong>Opening balance:</strong> the last closing balance, filled in by Load previous data.</li>
-        <li><strong>Withdrawal:</strong> cash <strong>added</strong> to petty cash today.</li>
+        <li><strong>Opening balance:</strong> the closing balance from the previous report.</li>
+        <li><strong>Cash received:</strong> cash <strong>added</strong> to petty cash today.</li>
         <li><strong>Expenses:</strong> cash <strong>spent</strong> from petty cash today.</li>
         <li>Check that the <strong>Closing balance</strong> matches the petty cash in hand.</li>
       </ol>
-      <div class="example"><strong>Example:</strong> Rs. 500 opening + Rs. 2,000 withdrawal − Rs. 700 expenses = <strong>Rs. 1,800</strong> closing balance.</div>
+      <div class="example"><strong>Example:</strong> Rs. 500 opening + Rs. 2,000 cash received − Rs. 700 expenses = <strong>Rs. 1,800</strong> closing balance.</div>
     </section>
 
     <section class="card">
@@ -107,7 +108,7 @@
       <ol>
         <li>Select <strong>Create &amp; download PDF</strong>.</li>
         <li>Open the downloaded file and check the date, amounts and balances. The file name has the report date, for example <code>Cash_Report_2026-12-26.pdf</code>.</li>
-        <li>If something is wrong, correct it on the form and create the PDF again.</li>
+        <li>If something is wrong, correct it on the form and create the PDF again <strong>before you close or refresh the page</strong>.</li>
         <li>Print it and get it signed under <strong>Prepared By / Cashier</strong> and <strong>Authorised Signatory</strong>.</li>
       </ol>
       <div class="note"><strong>Always create the PDF, even on a day with little cash.</strong> The balances for the next report are saved only when the PDF is created.</div>
@@ -129,8 +130,9 @@
           <tr><td>The page asks for a slip number</td><td>A firm has a handover amount but no slip number. Type the slip number, or remove the amount.</td></tr>
           <tr><td>Letters do not appear in a receipt or slip number</td><td>These boxes accept digits only. Type the number without letters, dots or dashes.</td></tr>
           <tr><td>A firm's total is too low</td><td>Check that every receipt for that firm has the correct firm chosen in Step 2.</td></tr>
-          <tr><td>“No previous report” appears</td><td>No PDF has been made in this browser, or its saved data was cleared. Type the opening balances from the last printed report.</td></tr>
-          <tr><td>The loaded balances look wrong</td><td>They come from the <strong>last PDF created</strong>, even if that PDF was for an older date. Correct them from the last printed report.</td></tr>
+          <tr><td>The page says no earlier report is saved</td><td>No PDF for an earlier date has been made in this browser, or its saved data was cleared. Type the opening balances from the last printed report.</td></tr>
+          <tr><td>The loaded balances are wrong</td><td>They are locked, so correct the earlier report: change the <strong>Report date</strong> to that day, fill in that report again and create its PDF. Then select <strong>Clear form</strong>; the corrected balances are used.</td></tr>
+          <tr><td>Everything I typed is gone</td><td>The page was refreshed or closed. The form has to be filled in again.</td></tr>
           <tr><td>The date changed back to today</td><td>This happens whenever the page is opened or refreshed. Choose the date again before creating the PDF.</td></tr>
           <tr><td>The PDF does not download</td><td>Check your internet connection, allow downloads for the site and try again.</td></tr>
         </tbody>
