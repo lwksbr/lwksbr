@@ -7,6 +7,11 @@
 @media(max-width:720px){.receipt-head,.receipt-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}.deposit-head,.deposit-row{grid-template-columns:1fr 1fr}.deposit-head span:first-child,.deposit-row strong{grid-column:1/-1}}
 
 
+/* Cash report: firm on each receipt, and one handover block per firm */
+.receipt-list{max-width:900px}.receipt-head,.receipt-row{grid-template-columns:1fr 1.6fr 1fr 44px}
+.handover-firm{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}.handover-firm h3{margin:0 0 10px;font-size:15px;color:var(--deep)}
+@media(max-width:720px){.receipt-head,.receipt-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px}.receipt-firm-head{display:none}.receipt-firm{grid-column:1/-1;order:-1}.receipt-row{margin-bottom:16px}}
+
 /* Inline declarations from cash_report_pdf_generator.html */
 .inline-53cf9093{align-self:end}
 .inline-9cdedb59{display:flex;align-items:center;gap:8px;font-weight:500}

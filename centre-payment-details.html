@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="/favicon.ico" type="image/x-icon">
+
+  <meta name="theme-color" content="#321239">
+  <title>Copy Payment Details | Lightworkers Brahamaputra</title>
+  <meta name="description" content="Copy the payment QR image or the bank and UPI details of each account in one click.">
+  <style>
+    :root {
+      --bg: #321239;
+      --plum: #321239;
+      --cyan: #009acb;
+      --lavender: #f4eafa;
+      --ink: #302536;
+      --muted: #6e6172;
+      --white: #fff;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; font-family: Arial, Helvetica, sans-serif; color: var(--ink); background: var(--bg); }
+    .page { width: min(1240px, calc(100% - 32px)); margin: 0 auto; padding: 18px 0 90px; }
+    .back { display: inline-block; padding: 8px 0; color: var(--white); font-weight: 700; text-decoration: none; }
+    .back:hover, .back:focus-visible { text-decoration: underline; }
+    header { padding: 14px 0 26px; text-align: center; color: var(--white); }
+    h1 { font-size: clamp(1.7rem, 4vw, 2.5rem); margin: 0 0 8px; line-height: 1.15; }
+    header p { margin: 0 auto; max-width: 650px; line-height: 1.6; }
+    .accounts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+    /* Subgrid keeps the headings, images and text boxes of the three cards level. */
+    .account {
+      display: grid; grid-row: span 3; grid-template-rows: subgrid; gap: 14px;
+      padding: 20px; background: rgba(255,255,255,.96); border: 1px solid #e3d6e9; border-radius: 18px;
+    }
+    .account h2 { color: var(--plum); margin: 0; font-size: 1.1rem; line-height: 1.35; text-align: center; }
+    .purpose { margin: 6px 0 0; color: var(--muted); font-size: .92rem; line-height: 1.45; text-align: center; }
+    .copy {
+      display: flex; flex-direction: column; gap: 12px; width: 100%; min-width: 0; padding: 12px;
+      border: 1px solid #e3d6e9; border-radius: 14px; background: var(--lavender);
+      color: inherit; font: inherit; text-align: left; cursor: pointer;
+      transition: border-color .18s ease, box-shadow .18s ease;
+    }
+    .copy:hover { border-color: var(--cyan); box-shadow: 0 6px 18px rgba(50,18,57,.14); }
+    .copy:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
+    .copy img { display: block; width: 100%; height: 360px; object-fit: contain; }
+    .details { flex: 1; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .92rem; line-height: 1.55; }
+    .action { padding: 11px; border-radius: 10px; background: var(--plum); color: var(--white); font-weight: 700; text-align: center; }
+    .copy.done .action { background: #2f6b1e; }
+    .message {
+      position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px);
+      padding: 12px 18px; border-radius: 10px; background: #fff; color: var(--ink); font-weight: 700; line-height: 1.45;
+      box-shadow: 0 8px 28px rgba(0,0,0,.4);
+    }
+    .message:empty { display: none; }
+    .message.error { color: #a72b49; }
+    @media (max-width: 900px) {
+      .accounts { grid-template-columns: minmax(0, 480px); justify-content: center; }
+      .copy img { height: auto; max-height: 420px; }
+    }
+    @media (prefers-reduced-motion: reduce) { .copy { transition: none; } }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <a class="back" href="centre-related-work-base.html">← Centre Related Work Base</a>
+    <header>
+      <h1>Copy Payment Details</h1>
+      <p>Click a QR image to copy the image, or click the details to copy the text. Then paste it into WhatsApp or any other chat.</p>
+    </header>
+    <main class="accounts" id="accounts"></main>
+  </div>
+  <div class="message" id="message" role="status"></div>
+
+  <!-- Names, UPI IDs and account numbers all come from payment-data.js, shared with the customer payment pages. -->
+  <script src="payment-data.js"></script>
+  <script src="centre-qr-images.js"></script>
+  <script>
+    (() => {
+      'use strict';
+      const ACCOUNTS = ['trust', 'lwks', 'assam-trust'];
+      const COLLECT_FOR = {
+        trust: 'courses, classes and donations',
+        lwks: 'healing sessions, services and products',
+        'assam-trust': 'courses, classes and donations'
+      };
+      const message = document.getElementById('message');
+      let messageTimer;
+
+      function say(text, isError) {
+        clearTimeout(messageTimer);
+        message.textContent = text;
+        message.classList.toggle('error', Boolean(isError));
+        messageTimer = setTimeout(() => { message.textContent = ''; }, isError ? 8000 : 2500);
+      }
+
+      // The *stars* make the name bold in WhatsApp.
+      function detailsText(account) {
+        const lines = [`*${account.accountName}*`, '', `UPI ID: ${account.upi}`];
+        if (account.upiPhone) lines.push(`UPI Phone No.: ${account.upiPhone} ${account.upiPhoneNote || ''}`.trim());
+        lines.push('', `Bank & Branch: ${account.bank}`, `Account Number: ${account.account}`, `IFSC Code: ${account.ifsc}`);
+        if (account.cardPaymentUrl) lines.push('', `Credit/Debit Card & EMI: ${account.cardPaymentUrl}`);
+        return lines.join('\n');
+      }
+
+      // Browsers only accept PNG images on the clipboard, so every image is converted first.
+      async function toPng(img) {
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        canvas.getContext('2d').drawImage(img, 0, 0);
+        return new Promise((resolve, reject) => {
+          canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Image could not be converted')), 'image/png');
+        });
+      }
+
+      function copyButton(content, label, copy, doneText, failText) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'copy';
+        const action = document.createElement('span');
+        action.className = 'action';
+        action.textContent = label;
+        button.append(content, action);
+        let resetTimer;
+        button.addEventListener('click', async () => {
+          try {
+            await copy();
+          } catch (error) {
+            console.error(error);
+            say(error.name === 'NotAllowedError' ? 'This browser is blocking copying. Please open this page in Chrome or Edge and try again.' : failText, true);
+            return;
+          }
+          clearTimeout(resetTimer);
+          button.classList.add('done');
+          action.textContent = 'Copied ✓';
+          say(doneText);
+          resetTimer = setTimeout(() => { button.classList.remove('done'); action.textContent = label; }, 2500);
+        });
+        return button;
+      }
+
+      for (const key of ACCOUNTS) {
+        const account = window.PAYMENT_DATA[key];
+        const card = document.createElement('section');
+        card.className = 'account';
+
+        const heading = document.createElement('h2');
+        heading.textContent = account.accountName;
+        const purpose = document.createElement('p');
+        purpose.className = 'purpose';
+        purpose.textContent = `To collect payments for ${COLLECT_FOR[key]}`;
+        const title = document.createElement('div');
+        title.append(heading, purpose);
+
+        const img = document.createElement('img');
+        img.src = window.CENTRE_QR_IMAGES[key];
+        img.alt = `Payment QR code for ${account.accountName}, UPI ID ${account.upi}`;
+
+        const text = detailsText(account);
+        const details = document.createElement('span');
+        details.className = 'details';
+        details.textContent = text;
+
+        card.append(
+          title,
+          // The conversion is handed over as a promise because Safari needs write() called during the click itself.
+          copyButton(img, 'Copy image', async () => navigator.clipboard.write([new ClipboardItem({ 'image/png': toPng(img) })]),
+            `${account.accountName}: image copied`, 'The image could not be copied. Right-click it, or press and hold it on a phone, and choose Copy image.'),
+          copyButton(details, 'Copy text', async () => navigator.clipboard.writeText(text),
+            `${account.accountName}: text copied`, 'The text could not be copied. Please try again.')
+        );
+        document.getElementById('accounts').append(card);
+      }
+    })();
+  </script>
+</body>
+</html>
