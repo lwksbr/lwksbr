@@ -9,7 +9,7 @@
 | `xlsx-export.js` | Makes the Excel files |
 | `functions/api/students.js` | Reads and saves records, and checks who is allowed |
 | `functions/api/class-accounts.js` | The same for class accounts |
-| `students-schema.sql` | Creates the tables |
+| [students-schema.sql](students-schema.sql) | Creates the tables |
 
 Do steps 1 to 3 **before** uploading the files. The sign-in settings `TEAM_DOMAIN` and `POLICY_AUD` are the ones already used by the healing pages (see `HEALING_ENTRY_SETUP.md`). If you ran an earlier `students-schema.sql`, run the new one as well: it only adds what is missing.
 
@@ -18,7 +18,7 @@ Do steps 1 to 3 **before** uploading the files. The sign-in settings `TEAM_DOMAI
 ## 1. Create the database
 
 1. In the Cloudflare dashboard, open **Storage & databases > D1 SQL database** (older versions: **Workers & Pages > D1**) and choose **Create**. Name it `student-database`. Keep it separate from the healing database.
-2. Open its **Console**, paste everything from `students-schema.sql`, and run it.
+2. Open its **Console**, paste everything from [students-schema.sql](students-schema.sql), and run it.
 3. Check it: run `SELECT COUNT(*) FROM courses;`. The answer should be 12.
 
 ## 2. Connect it to the website
