@@ -14,7 +14,7 @@
     <section class="card">
       <h2>Before you begin</h2>
       <p>Keep these ready for the month: each employee’s absents (including days the centre was closed), any advance taken, any overtime to be paid, the exhibition days and the paid leaves allowed.</p>
-      <p>The Google Sheet is optional. Without it, names and basic salaries are saved only in the browser you are using. To link one, follow the <a href="#sheet">one-time setup</a> below.</p>
+      <p>Names and basic salaries come from the Google Sheet linked to the website, so they appear in every browser where the admin signs in. If the sheet is not linked yet, follow the <a href="#sheet">one-time setup</a> below.</p>
       <div class="actions"><a class="button" href="salary_slip_pdf_generator.html">Open Salary Slip PDF Generator</a></div>
     </section>
 
@@ -77,9 +77,15 @@
         <li>Copy the <strong>access key</strong> shown in the <strong>Execution log</strong>. Running setup again shows the same key.</li>
         <li>Select <strong>Deploy → New deployment</strong> and choose the type <strong>Web app</strong>. Set <strong>Execute as</strong> to <strong>Me</strong> and <strong>Who has access</strong> to <strong>Anyone</strong>.</li>
         <li>Select <strong>Deploy</strong> and copy the <strong>Web app URL</strong>, which ends with <code>/exec</code>.</li>
-        <li>On the <a href="salary_slip_pdf_generator.html">salary slip page</a>, go to <strong>Google Sheet</strong>, paste the URL and the key, and select <strong>Connect</strong>. Repeat this step in every browser you use.</li>
+        <li>In Cloudflare, open <strong>Workers &amp; Pages</strong>, this website’s project, then <strong>Settings → Variables and Secrets</strong>. For <strong>Production</strong>, add these two as type <strong>Secret</strong>. The attendance page uses the same two, so skip this step if they are already there.
+          <ul>
+            <li><code>ATTENDANCE_SHEET_URL</code>: the Web app URL.</li>
+            <li><code>ATTENDANCE_SHEET_KEY</code>: the access key.</li>
+          </ul>
+        </li>
+        <li>Deploy the website again. The new values work only from the next deployment. Nothing has to be set up in the browser.</li>
       </ol>
-      <div class="warn"><strong>Treat the access key like a password.</strong> “Anyone” is needed because the page cannot sign in to Google. The script answers only when the key is correct, so anyone who has both the URL and the key can see and change the list.</div>
+      <div class="warn"><strong>Treat the access key like a password.</strong> It stays on the server and is never sent to the browser. “Anyone” is needed because the website cannot sign in to Google. The script answers only when the key is correct, so anyone who has both the URL and the key can see and change the list.</div>
     </section>
 
     <section class="card">
@@ -97,12 +103,13 @@
     <section class="card">
       <h2>If something does not work</h2>
       <ul>
-        <li><strong>The access key is not correct:</strong> run <strong>setup</strong> again to see the key, then select <strong>Disconnect</strong> on the page and connect again.</li>
-        <li><strong>The Google Sheet could not be reached:</strong> check your internet connection. If it continues, check that the deployment’s access is set to <strong>Anyone</strong> and that you pasted the full URL.</li>
+        <li><strong>The access key is not correct:</strong> run <strong>setup</strong> again to see the key, correct <code>ATTENDANCE_SHEET_KEY</code> in Cloudflare, then deploy again.</li>
+        <li><strong>The Google Sheet is not linked to the website yet:</strong> complete the last two steps of the setup above.</li>
+        <li><strong>The Google Sheet could not be reached:</strong> check your internet connection. If it continues, check that the deployment’s access is set to <strong>Anyone</strong> and that <code>ATTENDANCE_SHEET_URL</code> is the full URL.</li>
         <li><strong>The sheet is not updating:</strong> make sure every row has both a name and a basic salary.</li>
         <li><strong>The PDF does not download:</strong> check your internet connection, allow downloads for the site and try again.</li>
         <li><strong>You changed the script:</strong> select <strong>Deploy → Manage deployments → Edit</strong>, choose <strong>New version</strong> and deploy. The URL stays the same.</li>
-        <li><strong>You need a new key:</strong> in Apps Script, open <strong>Project Settings → Script Properties</strong>, delete <code>ACCESS_KEY</code>, run <strong>setup</strong> again and reconnect each browser.</li>
+        <li><strong>You need a new key:</strong> in Apps Script, open <strong>Project Settings → Script Properties</strong>, delete <code>ACCESS_KEY</code>, run <strong>setup</strong> again, put the new key in <code>ATTENDANCE_SHEET_KEY</code> in Cloudflare and deploy again.</li>
       </ul>
       <div class="actions"><a class="button secondary" href="centre-related-work-base.html">Back to Centre Related Work Base</a></div>
     </section>

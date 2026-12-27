@@ -10,7 +10,7 @@
 <body>
 <header class="top salary-top"><div class="top-inner"><div data-sign-in></div><div class="eyebrow">Monthly attendance</div><h1>LIGHTWORKERS BRAHAMAPUTRA</h1><p>Attendance Format PDF Generator</p></div></header>
 <main class="wrap">
-<section class="card"><h2>Attendance sheet for</h2>
+<section class="card" data-lock><h2>Attendance sheet for</h2>
 <div class="radio-grid attendance-groups" role="radiogroup" aria-label="Attendance sheet for">
 <label class="radio-card"><input type="radio" name="group" value="staff" checked><span><strong>Staff</strong></span></label>
 <label class="radio-card"><input type="radio" name="group" value="healers"><span><strong>Healers</strong></span></label>
@@ -22,15 +22,17 @@
 
 <section class="card"><h2 id="listTitle">Staff</h2>
 <div class="help" id="syncStatus" aria-live="polite">Checking sign-in…</div>
+<div id="nameTools" data-lock>
 <div class="name-list" id="names"></div>
 <div class="actions name-tools" id="tickTools"><button type="button" class="secondary" id="tickAll">Tick all</button><button type="button" class="secondary" id="tickNone">Untick all</button></div>
 <form class="name-add" id="nameForm"><div class="field"><label for="newName">Add a name</label><input id="newName" type="text" maxlength="40" autocomplete="off"></div><button type="submit" class="secondary">Add</button></form>
 <p class="help">Names can have up to 40 characters: letters, numbers, spaces and dots. Up to 21 are printed. Longer names are shortened, and you can change the shortened name in “Printed as”.</p>
 <p class="help" id="monthHelp"></p>
 <div class="actions hidden" id="reloadBox"><button type="button" class="secondary" id="reload">Refresh names</button></div>
+</div>
 </section>
 
-<section class="card"><h2>PDF</h2>
+<section class="card" data-lock><h2>PDF</h2>
 <label class="check"><input type="checkbox" id="remarks" checked> Add a “Remark for late arrival” page at the end</label>
 <p class="help" id="pageCount"></p>
 <div class="actions"><button type="button" class="primary" id="pdfBtn">Create &amp; download PDF</button><button type="button" class="secondary" id="remarksBtn">Download only the late arrival page</button></div>
@@ -94,6 +96,9 @@ function setStatus(text,bad=false){$('syncStatus').textContent=text;$('syncStatu
 function showError(text){$('formError').textContent=text;$('formError').classList.toggle('hidden',!text)}
 function showSaved(text,bad=false){$('saveStatus').textContent=text;$('saveStatus').className=text?bad?'status error':'status':'hidden'}
 function clearMessages(){showError('');showSaved('')}
+// Nothing can be edited until it is known which names to show. The status line stays readable.
+let locked=false;
+function setLocked(on){locked=on;document.querySelectorAll('[data-lock]').forEach(part=>{part.inert=on})}
 function setBusy(on){busy=on;$('pdfBtn').disabled=$('remarksBtn').disabled=$('reload').disabled=on}
 function render(){
   const {saved,added,unticked}=list(),healers=group()==='healers';
@@ -111,7 +116,7 @@ function render(){
     }
     return row;
   }));
-  if(!saved.length&&!added.length){const empty=document.createElement('div');empty.className='no-data';empty.textContent='No names yet. Add the first one below.';$('names').append(empty)}
+  if(!saved.length&&!added.length){const empty=document.createElement('div');empty.className='no-data';empty.textContent=locked?'Please wait…':'No names yet. Add the first one below.';$('names').append(empty)}
   $('tickTools').classList.toggle('hidden',people().length<2);
   $('reloadBox').classList.toggle('hidden',signIn!=='in');
   showCounts();
@@ -209,7 +214,7 @@ function saveLocal({group:who,month,add,remove,complete,print}){
 function useLocal(){remote=false;adopt(readLocal())}
 async function load(){
   if(busy||signIn!=='in')return;
-  setBusy(true);setStatus('Reading the saved names…');
+  setBusy(true);setLocked(true);setStatus('Reading the saved names…');
   try{
     const result=await callServer();if(signIn!=='in')return;
     remote=true;
@@ -217,7 +222,7 @@ async function load(){
     if(!oldHealers().some(name=>!lists.healers.saved.includes(name)))localStorage.removeItem(OLD_STORAGE);
     setStatus('These names are saved in the Google Sheet. Changes are saved when you create the PDF.');
   }catch(e){if(signIn==='in'){useLocal();setStatus(e.message+' The names saved in this browser are being used instead.',true)}}
-  finally{setBusy(false);render()}
+  finally{setBusy(false);setLocked(false);render()}
 }
 $('reload').addEventListener('click',()=>{clearMessages();load()});
 
@@ -346,13 +351,15 @@ $('pdfBtn').addEventListener('click',async()=>{
 {
   // Blank sheets are printed ahead, so once more than 75% of the month has passed, start on the next one.
   const d=new Date(),days=new Date(d.getFullYear(),d.getMonth()+1,0).getDate(),next=new Date(d.getFullYear(),d.getMonth()+(d.getDate()/days>.75?1:0),1);
-  $('month').value=`${next.getFullYear()}-${String(next.getMonth()+1).padStart(2,'0')}`;useLocal();render();
+  $('month').value=`${next.getFullYear()}-${String(next.getMonth()+1).padStart(2,'0')}`;setLocked(true);useLocal();render();
+  // If the sign-in check never answers, the page must still become usable.
+  setTimeout(()=>{if(signIn)return;setLocked(false);setStatus('Sign-in could not be checked. The names saved in this browser are being used.',true);render()},15000);
 }
 document.addEventListener('signinstatus',ev=>{
   const now=ev.detail.state;if(now===signIn)return; // checked again each time the visitor returns to this tab
   signIn=now;clearMessages();
-  if(now==='in'){sheet=null;Object.values(lists).forEach(l=>{l.saved=[];l.savedPrint={}});render();load();return}
-  useLocal();
+  if(now==='in'){sheet=null;Object.values(lists).forEach(l=>{l.saved=[];l.savedPrint={}});load();render();return}
+  setLocked(false);useLocal();
   setStatus((now==='out'?'You are not signed in.':ev.detail.error||'Sign-in could not be checked.')+' Names are saved in this browser when you create the PDF. To use the names in the Google Sheet, sign in at the top right.',now!=='out');
   render();
 });

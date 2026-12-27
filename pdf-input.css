@@ -67,11 +67,9 @@
 .salary-top>.top-inner{max-width:1068px;padding-right:0}
 
 .salary-table{min-width:850px}.salary-table th,.salary-table td{padding:9px 6px}.salary-table th{position:relative;white-space:normal;vertical-align:bottom;line-height:1.3}.salary-table td input{min-width:64px}.salary-table td:first-child input{min-width:190px}.salary-table .net{font-weight:700;color:var(--deep)}.salary-table button{padding:6px 11px}
-.salary-connect{grid-template-columns:2fr 1fr;margin-top:12px}
 input[aria-invalid="true"]{border-color:var(--danger);background:#fff0f2}
 #formError{white-space:pre-line}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-@media(max-width:720px){.salary-connect{grid-template-columns:1fr}}
 
 /* Popup with the attendance names */
 .names-dialog{width:min(420px,calc(100vw - 32px));max-height:80vh;overflow:auto;border:1px solid var(--line);border-radius:16px;padding:20px;color:var(--ink);box-shadow:0 12px 40px #30263a40}.names-dialog::backdrop{background:#30263a80}
@@ -85,3 +83,4 @@ input[aria-invalid="true"]{border-color:var(--danger);background:#fff0f2}
 .name-row{display:flex;align-items:center;gap:8px;min-width:0;border:1px solid var(--line);border-radius:9px;padding:6px 8px 6px 12px;min-height:46px}.name-row .check{flex:1;min-width:0;overflow-wrap:anywhere}.name-row button{padding:4px 11px}
 .name-add{display:flex;align-items:flex-end;gap:10px;max-width:520px;margin:14px 0}.name-add .field{flex:1}.name-tools button{padding:7px 12px;font-size:13px}
 .print-name{flex-basis:100%;display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--muted)}.print-name span{flex:none}.print-name input{flex:1;min-width:0;padding:6px 9px;font-size:14px}.name-row{flex-wrap:wrap}
+[data-lock]{transition:opacity .15s}[data-lock][inert]{opacity:.5;cursor:wait}

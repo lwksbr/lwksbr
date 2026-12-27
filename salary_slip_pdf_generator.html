@@ -33,12 +33,8 @@
 
 <section class="card"><h2>Google Sheet</h2>
 <div class="help" id="syncStatus" aria-live="polite"></div>
-<p class="help">Setting this up for the first time? <a href="salary-slip-help.html#sheet">Read the setup steps</a>.</p>
-<form id="connectForm"><div class="grid salary-connect">
-<div class="field"><label for="sheetUrl">Web app URL</label><input id="sheetUrl" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></div>
-<div class="field"><label for="sheetKey">Access key</label><input id="sheetKey" type="password" autocomplete="off"></div>
-</div><div class="actions"><button type="submit" class="secondary">Connect</button></div></form>
-<div class="actions hidden" id="connectedActions"><button type="button" class="secondary" id="reloadSheet">Sync now</button><button type="button" class="danger" id="disconnect">Disconnect</button></div>
+<p class="help hidden" id="setupHelp"><a href="salary-slip-help.html#sheet">Read the setup steps</a>.</p>
+<div class="actions"><button type="button" class="secondary" id="reloadSheet">Sync now</button></div>
 </section>
 <div class="footer">PDFs are generated in your browser. Only names and basic salaries are sent to your Google Sheet.</div>
 </div>
@@ -59,11 +55,14 @@ const ROW_FIELDS=['absents','advance','overtime','exhibitions','leaves'];
 
 /* ---------- Saved data ----------
    employees: names and basic salaries, in order. months: that month's figures, by employee id.
-   connection: the Google Sheet web app. base: the list as it last stood in the sheet, which shows
-   whether the page, the sheet or both have changed since. */
-let state={employees:[],months:{},connection:null,base:null};
+   base: the list as it last stood in the sheet, which shows whether the page, the sheet or both
+   have changed since. */
+let state={employees:[],months:{},base:null};
 try{state={...state,...JSON.parse(localStorage.getItem(STORAGE)||'{}')}}catch(e){console.warn('Saved salary data could not be read.',e)}
 let storageFailed=false;
+// Earlier versions kept the sheet's address and key in the browser. The server has them now, so remove them.
+// Both lists are then compared afresh, in case that was a different sheet.
+if('connection' in state){if(state.connection)state.base=null;delete state.connection;save()}
 function save(){try{localStorage.setItem(STORAGE,JSON.stringify(state));storageFailed=false}catch(e){storageFailed=true;setStatus('This browser could not save the data. It will be lost when the page is closed.',true)}}
 
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -98,7 +97,7 @@ function calculate(e){
 function showMonth(){const m=monthData();$('exhibitions').value=m.exhibitions;$('leaves').value=m.leaves;renderRows()}
 function renderRows(){
   $('rows').innerHTML='';
-  if(!state.employees.length)$('rows').innerHTML='<tr><td colspan="9" class="no-data">No employees yet. Add a row, or connect the Google Sheet below.</td></tr>';
+  if(!state.employees.length)$('rows').innerHTML='<tr><td colspan="9" class="no-data">No employees yet. Add a row, or sync with the Google Sheet below.</td></tr>';
   for(const e of state.employees){
     const tr=document.createElement('tr'),r=rowData(e.id);tr.dataset.id=e.id;
     const cell=(field,label,attrs)=>`<td><input data-field="${field}" aria-label="${label}" ${attrs}></td>`;
@@ -136,7 +135,7 @@ $('rows').addEventListener('change',ev=>{
 $('rows').addEventListener('click',ev=>{
   const button=ev.target.closest('button');if(!button)return;
   const id=button.closest('tr').dataset.id,e=state.employees.find(x=>x.id===id);
-  if(!isBlank(e)&&!confirm(`Remove ${e.name||'this employee'}?${state.connection?' The row will also be removed from the Google Sheet.':''}`))return;
+  if(!isBlank(e)&&!confirm(`Remove ${e.name||'this employee'}?${state.base?' The row will also be removed from the Google Sheet.':''}`))return;
   state.employees=state.employees.filter(x=>x.id!==id);Object.values(state.months).forEach(m=>delete m.rows[id]);
   save();renderRows();sync();
 });
@@ -152,13 +151,16 @@ const roster=()=>state.employees.filter(e=>!isBlank(e)).map(e=>({name:properCase
 const sameList=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const unfinished=()=>state.employees.some(e=>!isBlank(e)&&(!/^\p{L}/u.test(e.name.trim())||!isWhole(e.salary)));
 function setStatus(text,bad=false){$('syncStatus').textContent=text;$('syncStatus').className=bad?'status error':'help'}
-function showConnection(){const on=!!state.connection;$('connectForm').classList.toggle('hidden',on);$('connectedActions').classList.toggle('hidden',!on);if(!on){$('conflict').classList.add('hidden');if(!storageFailed)setStatus('Not connected. Names and basic salaries are saved in this browser only.')}}
 
-async function callSheet(action,data={}){
-  // text/plain keeps this a simple request; Apps Script cannot answer a CORS preflight.
-  const response=await fetch(state.connection.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:state.connection.key,action,...data}),signal:AbortSignal.timeout(30000)});
+// The server adds the sheet's address and key (functions/_sheet.js) and lets only the admin reach the salaries.
+async function callServer(path,data){
+  const options=data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{};
+  const response=await fetch(path,{...options,redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(30000)});
+  const fail=(message,status)=>{const error=new Error(message);error.fromServer=true;error.status=status;throw error};
+  // Cloudflare Access answers an expired sign-in with a redirect to its sign-in page.
+  if(response.type==='opaqueredirect'||response.status===401)fail('Your sign-in has expired. Reload the page and sign in again.',401);
   const result=await response.json();
-  if(!result.ok&&!result.conflict){const error=new Error(result.error||'The Google Sheet refused the request.');error.fromSheet=true;throw error}
+  if(!response.ok)fail(result.error||'The Google Sheet refused the request.',response.status);
   if(result.employees)result.employees=result.employees.map(e=>({name:properCase(e.name),salary:e.salary===''?'':Number(e.salary)}));
   return result;
 }
@@ -171,12 +173,12 @@ function adopt(list){
 
 let busy=false,again=false,allowed=false;
 async function sync(keep){
-  if(!allowed||!state.connection)return;
+  if(!allowed)return;
   if(busy){again=again||keep||true;return}
   busy=true;setStatus('Syncing with the Google Sheet…');
   try{
-    const connection=state.connection,sheet=(await callSheet('read')).employees;
-    if(state.connection!==connection)return;
+    const sheet=(await callServer('/api/salary')).employees;
+    $('setupHelp').classList.add('hidden');
     const page=roster(),base=state.base;
     const pageChanged=!base?page.length>0:!sameList(page,base);
     const sheetChanged=!base?sheet.length>0:!sameList(sheet,base);
@@ -187,28 +189,21 @@ async function sync(keep){
     else if(!keep&&(sheetChanged||sheetEmptied)){$('conflict').classList.remove('hidden');setStatus('Waiting for you to choose which employee list to keep. This page’s list is saved in this browser.',true);return}
     else if(unfinished()){setStatus('Saved in this browser. The Google Sheet will update once every row has a name and a basic salary.');return}
     else{
-      const result=await callSheet('save',{employees:page,expected:sheet});
-      if(state.connection!==connection)return;
+      const result=await callServer('/api/salary',{employees:page,expected:sheet});
       if(result.conflict){again=true;return}
       state.base=page;save();
     }
     setStatus('Google Sheet is up to date. Last synced at '+new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})+'.');
   }catch(e){
     console.warn('Google Sheet sync failed.',e);
-    setStatus(e.fromSheet?e.message+' The list saved in this browser is being used.':'The Google Sheet could not be reached. The list saved in this browser is being used, and changes will be sent when the sheet is reachable again.',true);
+    $('setupHelp').classList.toggle('hidden',e.status!==503);
+    setStatus(e.fromServer?e.message+' The list saved in this browser is being used.':'The Google Sheet could not be reached. The list saved in this browser is being used, and changes will be sent when the sheet is reachable again.',true);
   }finally{
     busy=false;
     if(again){const next=again;again=false;sync(next===true?undefined:next)}
     if(storageFailed)save();
   }
 }
-$('connectForm').addEventListener('submit',ev=>{
-  ev.preventDefault();const url=$('sheetUrl').value.trim(),key=$('sheetKey').value.trim();
-  if(!/^https:\/\/script\.google\.com\/[\w\-./]+\/exec$/.test(url)){setStatus('Paste the web app URL. It starts with https://script.google.com/ and ends with /exec.',true);return}
-  if(!key){setStatus('Paste the access key that the setup step showed.',true);return}
-  state.connection={url,key};state.base=null;$('sheetKey').value='';save();showConnection();sync();
-});
-$('disconnect').addEventListener('click',()=>{if(!confirm('Disconnect from the Google Sheet? The list stays in this browser and in the sheet.'))return;$('sheetUrl').value=state.connection.url;state.connection=null;state.base=null;save();showConnection()});
 $('reloadSheet').addEventListener('click',()=>sync());
 $('useSheet').addEventListener('click',()=>sync('sheet'));
 $('usePage').addEventListener('click',()=>sync('page'));
@@ -232,14 +227,13 @@ function showNames(groups){
 let namesTurn=0;
 $('showNames').addEventListener('click',async()=>{
   const turn=++namesTurn,status=$('namesStatus');$('namesList').replaceChildren();$('namesDialog').showModal();
-  if(!state.connection){status.textContent='Connect the Google Sheet below to see the attendance names.';return}
   status.textContent='Reading names from the Google Sheet…';
   try{
-    const result=await callSheet('attendance');if(turn!==namesTurn)return;
+    const result=await callServer('/api/attendance');if(turn!==namesTurn)return;
     status.textContent='';showNames([['Staff',result.staff.map(properCase)],['Healers',result.healers.map(properCase)]]);
   }catch(e){
     if(turn!==namesTurn)return;console.warn('Attendance names could not be read.',e);
-    status.textContent=(e.message==='Unknown request.'?'The script in the Google Sheet is an older version. Update it using the steps in the help page.':e.fromSheet?e.message:'The Google Sheet could not be reached.');
+    status.textContent=e.fromServer?e.message:'The Google Sheet could not be reached.';
   }
 });
 
@@ -316,7 +310,7 @@ let started=false;
 document.addEventListener('signinstatus',ev=>{
   const {state:signIn,isAdmin,error}=ev.detail;allowed=isAdmin===true;
   $('accessGate').classList.toggle('hidden',allowed);$('protectedContent').classList.toggle('hidden',!allowed);
-  if(allowed){if(!started){started=true;$('month').value=previousMonth();showMonth();showConnection();sync()}return}
+  if(allowed){if(!started){started=true;$('month').value=previousMonth();showMonth();sync()}return}
   $('gateTitle').textContent=signIn==='error'?'Sign-in could not be checked':'Contact admin for access to this page';
   $('gateText').textContent=signIn==='in'?'The account you are signed in with does not have access.':signIn==='out'?'If you are the admin, use the Sign in button at the top right.':error||'Check your internet connection and reload the page.';
 });

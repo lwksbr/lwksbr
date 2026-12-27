@@ -4,7 +4,7 @@
 // The salary slip page reads and writes columns A and B of the "Employees" tab.
 // The attendance page has its own names, in column A of the "Attendance Staff" and "Healers" tabs.
 // Their "Print Name" column holds the shorter form used on the PDF, where there is one.
-// The website's server reads them (functions/api/attendance.js), so visitors never see the access key.
+// Only the website's server calls this script (functions/_sheet.js), so visitors never see the access key.
 
 const TAB_NAME = 'Employees';
 const HEADERS = ['Employee Name', 'Basic Salary'];
