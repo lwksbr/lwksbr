@@ -12,7 +12,11 @@
 <main class="wrap">
 <section class="card" id="accessGate" aria-live="polite"><h2 id="gateTitle">Checking sign-in…</h2><p id="gateText">Please wait.</p></section>
 <div class="hidden" id="protectedContent">
-<section class="card"><h2>Month details</h2>
+<section class="card hidden" id="outdatedCard" role="alert"><h2>Update the Google Sheet’s script</h2>
+<p>The script in the Google Sheet is not the latest version, so salary slips cannot be made. <a href="salary-slip-help.html#update">Read how to update it</a>, then check again. Everything entered here is kept.</p>
+<div class="actions"><button type="button" class="secondary" id="checkAgain">Check again</button></div>
+</section>
+<section class="card" data-lock><h2>Month details</h2>
 <div class="grid three">
 <div class="field"><label for="month">Month and year</label><input type="month" id="month" required></div>
 <div class="field"><label for="exhibitions">Exhibitions, etc. (days)</label><input id="exhibitions" type="number" min="0" step="1" inputmode="numeric"></div>
@@ -21,14 +25,16 @@
 <div class="field"><label>Number of working days</label><div class="computed" id="workingDays"></div></div>
 </div></section>
 
-<section class="card"><h2>Employees</h2>
+<section class="card"><h2>Employees <span class="help hidden" id="lockNote">Syncing… You can edit again in a moment.</span></h2>
+<div data-lock>
 <div class="warning hidden" id="conflict"><div>The Google Sheet and this page have different employee lists. Which one should be kept? The other will be overwritten.</div><div class="actions"><button type="button" class="secondary" id="useSheet">Use the Google Sheet list</button><button type="button" class="secondary" id="usePage">Use the list on this page</button></div></div>
 <div class="table-wrap"><table class="salary-table">
 <thead><tr><th>Employee name</th><th>Basic salary (Rs.)</th><th>Absents incl. centre closed</th><th>Advance (Rs.) <span class="required">*</span></th><th>Overtime (Rs.)</th><th>Exhibitions, etc.</th><th>Paid leaves</th><th class="right">Net pay</th><th><span class="sr-only">Remove</span></th></tr></thead>
 <tbody id="rows"></tbody></table></div>
-<p class="help">Enter 0 in Advance if none was taken. Advance is subtracted from net pay and overtime is added. Fill Exhibitions or Paid leaves in a row only when that employee differs from the month details above.</p>
+<p class="help">Enter 0 in Advance if none was taken. Advance is subtracted from net pay and overtime is added. Fill Exhibitions or Paid leaves in a row only when that employee differs from the month details above. Changing the month details updates every row.</p>
 <div class="actions"><button type="button" class="secondary" id="addRow">+ Add row</button><button type="button" class="secondary" id="showNames">Show attendance names</button><button type="button" class="primary" id="pdfBtn">Create &amp; download PDF</button></div>
 <div class="status error hidden" id="formError" role="alert"></div>
+</div>
 </section>
 
 <section class="card"><h2>Google Sheet</h2>
@@ -94,7 +100,8 @@ function calculate(e){
 }
 
 /* ---------- Form ---------- */
-function showMonth(){const m=monthData();$('exhibitions').value=m.exhibitions;$('leaves').value=m.leaves;renderRows()}
+let monthBefore={}; // the month details before the change being typed
+function showMonth(){const m=monthData();monthBefore={exhibitions:m.exhibitions,leaves:m.leaves};$('exhibitions').value=m.exhibitions;$('leaves').value=m.leaves;renderRows()}
 function renderRows(){
   $('rows').innerHTML='';
   if(!state.employees.length)$('rows').innerHTML='<tr><td colspan="9" class="no-data">No employees yet. Add a row, or sync with the Google Sheet below.</td></tr>';
@@ -130,7 +137,7 @@ $('rows').addEventListener('change',ev=>{
   const f=ev.target.dataset.field,id=ev.target.closest('tr').dataset.id,e=state.employees.find(x=>x.id===id);
   if(f==='name')ev.target.value=e.name=properCase(e.name);
   if(f==='overtime'&&ev.target.value==='')ev.target.value=rowData(id).overtime='0';
-  recalc();save();if(f==='name'||f==='salary')sync();
+  recalc();save();if(f==='name'||f==='salary')syncSoon();
 });
 $('rows').addEventListener('click',ev=>{
   const button=ev.target.closest('button');if(!button)return;
@@ -143,8 +150,23 @@ $('addRow').addEventListener('click',()=>{state.employees.push({id:newId(),name:
 $('month').addEventListener('change',()=>{clearErrors();showMonth()});
 ['exhibitions','leaves'].forEach(id=>{
   $(id).addEventListener('input',()=>{monthData()[id]=$(id).value;$(id).removeAttribute('aria-invalid');recalc();save()});
-  $(id).addEventListener('change',()=>{if($(id).value===''){$(id).value=monthData()[id]='0';recalc();save()}});
+  $(id).addEventListener('change',()=>{if($(id).value==='')$(id).value=monthData()[id]='0';if(isWhole($(id).value))applyToRows(id);recalc();save()});
 });
+
+// Gives every row the new month value by clearing the row's own one. Asks first if any row differs.
+function applyToRows(id){
+  const value=$(id).value,label=id==='leaves'?'paid leaves':'exhibitions, etc.';
+  const different=state.employees.filter(e=>{const own=rowData(e.id)[id];return own!==''&&Number(own)!==Number(value)});
+  if(different.length){
+    const list=different.map(e=>`${e.name||'Employee without a name'}: ${rowData(e.id)[id]}`).join('\n');
+    const agreed=confirm(`These rows have a different value for ${label}:\n\n${list}\n\nOK: change every row to ${value}.\nCancel: go back to ${monthBefore[id]} and leave the rows as they are.`);
+    pointerDown=false; // the popup hides the release of the mouse button
+    if(!agreed){$(id).value=monthData()[id]=monthBefore[id];return}
+  }
+  state.employees.forEach(e=>{rowData(e.id)[id]=''});
+  document.querySelectorAll(`#rows [data-field=${id}]`).forEach(input=>{input.value='';input.removeAttribute('aria-invalid')});
+  monthBefore[id]=value;
+}
 
 /* ---------- Google Sheet ---------- */
 const roster=()=>state.employees.filter(e=>!isBlank(e)).map(e=>({name:properCase(e.name),salary:e.salary===''?'':Number(e.salary)}));
@@ -156,11 +178,11 @@ function setStatus(text,bad=false){$('syncStatus').textContent=text;$('syncStatu
 async function callServer(path,data){
   const options=data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{};
   const response=await fetch(path,{...options,redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(30000)});
-  const fail=(message,status)=>{const error=new Error(message);error.fromServer=true;error.status=status;throw error};
+  const fail=(message,status,code)=>{const error=new Error(message);Object.assign(error,{fromServer:true,status,code});throw error};
   // Cloudflare Access answers an expired sign-in with a redirect to its sign-in page.
   if(response.type==='opaqueredirect'||response.status===401)fail('Your sign-in has expired. Reload the page and sign in again.',401);
   const result=await response.json();
-  if(!response.ok)fail(result.error||'The Google Sheet refused the request.',response.status);
+  if(!response.ok)fail(result.error||'The Google Sheet refused the request.',response.status,result.code);
   if(result.employees)result.employees=result.employees.map(e=>({name:properCase(e.name),salary:e.salary===''?'':Number(e.salary)}));
   return result;
 }
@@ -171,14 +193,37 @@ function adopt(list){
   state.base=list;save();renderRows();
 }
 
+// Nothing can be edited during a sync. The field being used is selected again afterwards.
+let locked=false,returnTo=null;
+function setLocked(on){
+  if(on===locked)return;locked=on;
+  if(on){const at=document.activeElement,row=at.closest('#rows tr[data-id]');returnTo=!at.closest('[data-lock]')?null:row&&at.dataset.field?`#rows tr[data-id="${row.dataset.id}"] [data-field=${at.dataset.field}]`:at.id?'#'+at.id:null}
+  document.querySelectorAll('[data-lock]').forEach(part=>{part.inert=on});$('lockNote').classList.toggle('hidden',!on);
+  if(!on&&returnTo&&(document.activeElement===document.body||!document.activeElement))document.querySelector(returnTo)?.focus({preventScroll:true});
+}
+// Leaving a field starts a sync. Wait for the mouse button first, or the lock would swallow the click that left the field.
+let pointerDown=false;
+document.addEventListener('pointerdown',()=>{pointerDown=true},true);
+['pointerup','pointercancel'].forEach(type=>document.addEventListener(type,()=>{pointerDown=false},true));
+function syncSoon(){
+  // A half-filled row cannot be sent yet, so do not lock the page between its name and its salary.
+  if(unfinished()){if($('conflict').classList.contains('hidden'))setStatus(UNFINISHED);return}
+  setTimeout(()=>pointerDown?syncSoon():sync(),50);
+}
+const UNFINISHED='Saved in this browser. The Google Sheet will update once every row has a name and a basic salary.';
+
+// With an older script in the sheet the page stays locked until a later check finds the right version.
+let outdated=false;
+function setOutdated(on){outdated=on;$('outdatedCard').classList.toggle('hidden',!on);if(on)$('conflict').classList.add('hidden')}
+
 let busy=false,again=false,allowed=false;
 async function sync(keep){
   if(!allowed)return;
   if(busy){again=again||keep||true;return}
-  busy=true;setStatus('Syncing with the Google Sheet…');
+  busy=true;setLocked(true);setStatus('Syncing with the Google Sheet…');
   try{
     const sheet=(await callServer('/api/salary')).employees;
-    $('setupHelp').classList.add('hidden');
+    $('setupHelp').classList.add('hidden');setOutdated(false);
     const page=roster(),base=state.base;
     const pageChanged=!base?page.length>0:!sameList(page,base);
     const sheetChanged=!base?sheet.length>0:!sameList(sheet,base);
@@ -187,7 +232,7 @@ async function sync(keep){
     if(sameList(page,sheet)){state.base=sheet;save()}
     else if(keep==='sheet'||(!keep&&!pageChanged&&!sheetEmptied))adopt(sheet);
     else if(!keep&&(sheetChanged||sheetEmptied)){$('conflict').classList.remove('hidden');setStatus('Waiting for you to choose which employee list to keep. This page’s list is saved in this browser.',true);return}
-    else if(unfinished()){setStatus('Saved in this browser. The Google Sheet will update once every row has a name and a basic salary.');return}
+    else if(unfinished()){setStatus(UNFINISHED);return}
     else{
       const result=await callServer('/api/salary',{employees:page,expected:sheet});
       if(result.conflict){again=true;return}
@@ -197,14 +242,16 @@ async function sync(keep){
   }catch(e){
     console.warn('Google Sheet sync failed.',e);
     $('setupHelp').classList.toggle('hidden',e.status!==503);
-    setStatus(e.fromServer?e.message+' The list saved in this browser is being used.':'The Google Sheet could not be reached. The list saved in this browser is being used, and changes will be sent when the sheet is reachable again.',true);
+    if(e.code==='outdated')setOutdated(true);
+    if(outdated)setStatus(e.fromServer?e.message:'The Google Sheet could not be reached to check its script again.',true);
+    else setStatus(e.fromServer?e.message+' The list saved in this browser is being used.':'The Google Sheet could not be reached. The list saved in this browser is being used, and changes will be sent when the sheet is reachable again.',true);
   }finally{
     busy=false;
-    if(again){const next=again;again=false;sync(next===true?undefined:next)}
+    if(again){const next=again;again=false;sync(next===true?undefined:next)}else if(outdated)$('lockNote').classList.add('hidden');else setLocked(false);
     if(storageFailed)save();
   }
 }
-$('reloadSheet').addEventListener('click',()=>sync());
+['reloadSheet','checkAgain'].forEach(id=>$(id).addEventListener('click',()=>sync()));
 $('useSheet').addEventListener('click',()=>sync('sheet'));
 $('usePage').addEventListener('click',()=>sync('page'));
 window.addEventListener('online',()=>sync());

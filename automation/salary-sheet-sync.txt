@@ -6,6 +6,10 @@
 // Their "Print Name" column holds the shorter form used on the PDF, where there is one.
 // Only the website's server calls this script (functions/_sheet.js), so visitors never see the access key.
 
+// The version of this script. The website checks it before using the sheet. When a change here must reach
+// the Google Sheet, raise this number and SCRIPT_VERSION in functions/_sheet.js to the same value.
+const VERSION = 1;
+
 const TAB_NAME = 'Employees';
 const HEADERS = ['Employee Name', 'Basic Salary'];
 const ATTENDANCE_TABS = { staff: 'Attendance Staff', healers: 'Healers' };
@@ -244,5 +248,5 @@ function cleanPrint(text) {
 }
 
 function reply(data) {
-  return ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON);
+  return ContentService.createTextOutput(JSON.stringify({ ...data, version: VERSION })).setMimeType(ContentService.MimeType.JSON);
 }

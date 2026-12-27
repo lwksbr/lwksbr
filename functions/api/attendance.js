@@ -35,7 +35,7 @@ function isPrintList(print) {
 }
 
 async function answer(env, message) {
-  const { result, error, status } = await askSheet(env, message);
-  if (error) return json({ error }, status);
+  const { result, error, code, status } = await askSheet(env, message);
+  if (error) return json({ error, code }, status);
   return json({ staff: result.staff, healers: result.healers, print: result.print, lastMonth: result.lastMonth, latestMonth: result.latestMonth });
 }

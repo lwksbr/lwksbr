@@ -65,7 +65,7 @@
       <h2>Link the Google Sheet (one-time setup, for the admin)</h2>
       <p>Attendance uses the same Google Sheet and script as the salary slips. If that sheet is not set up yet, first follow the <a href="salary-slip-help.html#sheet">salary slip setup steps</a>, then start here from step 3.</p>
       <ol>
-        <li>If the sheet was linked before the attendance page was added, update its script. Copy it with this button:
+        <li>If the page says that the script is not the latest version, update it. Copy it with this button:
           <div class="actions"><button type="button" class="button" id="copyScript">Copy the script</button><a class="button secondary" href="automation/salary-sheet-sync.txt" target="_blank" rel="noopener">Open it in a new tab</a></div>
           <p class="summary-line" id="copyStatus" aria-live="polite"></p>
           In the sheet, open <strong>Extensions → Apps Script</strong>, replace all the old code and select <strong>Save</strong>.</li>
@@ -85,7 +85,7 @@
       <h2>If something does not work</h2>
       <ul>
         <li><strong>The Google Sheet is not linked to the website yet:</strong> complete steps 3 and 4 of the setup above.</li>
-        <li><strong>The script in the Google Sheet is an older version, or printed names are not saved:</strong> complete steps 1 and 2 of the setup above.</li>
+        <li><strong>The script in the Google Sheet is not the latest version:</strong> complete steps 1 and 2 of the setup above, then select <strong>Refresh names</strong>. Until then, the page uses the names saved in your browser.</li>
         <li><strong>The access key is not correct:</strong> check <code>ATTENDANCE_SHEET_KEY</code> in Cloudflare, then deploy again.</li>
         <li><strong>The Google Sheet could not be reached:</strong> check your internet connection and select <strong>Refresh names</strong>. Until it works, the page uses the names saved in your browser.</li>
         <li><strong>The PDF does not download:</strong> check your internet connection, allow downloads for the site and try again.</li>

@@ -27,7 +27,7 @@ function isEmployeeList(list) {
 }
 
 async function answer(env, message) {
-  const { result, error, status } = await askSheet(env, message);
-  if (error) return json({ error }, status);
+  const { result, error, code, status } = await askSheet(env, message);
+  if (error) return json({ error, code }, status);
   return json({ employees: result.employees, conflict: result.conflict === true });
 }

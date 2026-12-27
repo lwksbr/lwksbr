@@ -22,7 +22,7 @@
       <h2>Step 1: Check the month details</h2>
       <ol>
         <li>The <strong>Month and year</strong> starts on the previous month. Change it if needed.</li>
-        <li>Enter the <strong>Exhibitions, etc.</strong> days and the <strong>Paid leaves allowed</strong>. Paid leaves starts at 1, so check it every month.</li>
+        <li>Enter the <strong>Exhibitions, etc.</strong> days and the <strong>Paid leaves allowed</strong>. Paid leaves starts at 1, so check it every month. Changing either one updates every employee’s row. If a row has a different number, a message lists it and asks before changing it.</li>
         <li>Mondays and working days are worked out for you.</li>
       </ol>
     </section>
@@ -88,12 +88,24 @@
       <div class="warn"><strong>Treat the access key like a password.</strong> It stays on the server and is never sent to the browser. “Anyone” is needed because the website cannot sign in to Google. The script answers only when the key is correct, so anyone who has both the URL and the key can see and change the list.</div>
     </section>
 
+    <section class="card" id="update">
+      <h2>Update the script in the Google Sheet</h2>
+      <p>The script has a version number, which the website checks. With an older script, the salary slip page stays locked and the attendance page uses only the names saved in the browser.</p>
+      <ol>
+        <li>Copy the script with the button in step 2 of the <a href="#sheet">setup</a> above.</li>
+        <li>In the sheet, open <strong>Extensions → Apps Script</strong>, replace all the old code and select <strong>Save</strong>.</li>
+        <li>Select <strong>Deploy → Manage deployments → Edit</strong>, choose <strong>New version</strong> and select <strong>Deploy</strong>. Saving alone is not enough. The URL and access key stay the same.</li>
+        <li>On the salary slip page, select <strong>Check again</strong>.</li>
+      </ol>
+    </section>
+
     <section class="card">
       <h2>How the sheet and the page stay the same</h2>
       <ul>
         <li>Adding, removing or changing an employee on the page updates the <strong>Employees</strong> tab.</li>
         <li>Changes made in the sheet appear when the page is opened or you select <strong>Sync now</strong>.</li>
         <li>Only names and basic salaries go to the sheet. Absents, advance and overtime stay in the browser.</li>
+        <li>The month details and employees cannot be edited while the page is syncing.</li>
         <li>If the sheet cannot be reached, the page uses its saved list and sends your changes later.</li>
         <li>If both lists changed, or the sheet is suddenly empty, the page asks which list to keep. The other one is overwritten.</li>
       </ul>
@@ -108,7 +120,7 @@
         <li><strong>The Google Sheet could not be reached:</strong> check your internet connection. If it continues, check that the deployment’s access is set to <strong>Anyone</strong> and that <code>ATTENDANCE_SHEET_URL</code> is the full URL.</li>
         <li><strong>The sheet is not updating:</strong> make sure every row has both a name and a basic salary.</li>
         <li><strong>The PDF does not download:</strong> check your internet connection, allow downloads for the site and try again.</li>
-        <li><strong>You changed the script:</strong> select <strong>Deploy → Manage deployments → Edit</strong>, choose <strong>New version</strong> and deploy. The URL stays the same.</li>
+        <li><strong>The script in the Google Sheet is not the latest version:</strong> <a href="#update">update the script</a>. If you already pasted the new one, check that you deployed it as a <strong>New version</strong>.</li>
         <li><strong>You need a new key:</strong> in Apps Script, open <strong>Project Settings → Script Properties</strong>, delete <code>ACCESS_KEY</code>, run <strong>setup</strong> again, put the new key in <code>ATTENDANCE_SHEET_KEY</code> in Cloudflare and deploy again.</li>
       </ul>
       <div class="actions"><a class="button secondary" href="centre-related-work-base.html">Back to Centre Related Work Base</a></div>
