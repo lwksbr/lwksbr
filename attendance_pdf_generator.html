@@ -24,7 +24,8 @@
 <div class="help" id="syncStatus" aria-live="polite">Checking sign-in…</div>
 <div class="name-list" id="names"></div>
 <div class="actions name-tools" id="tickTools"><button type="button" class="secondary" id="tickAll">Tick all</button><button type="button" class="secondary" id="tickNone">Untick all</button></div>
-<form class="name-add" id="nameForm"><div class="field"><label for="newName">Add a name</label><input id="newName" type="text" maxlength="100" autocomplete="off"></div><button type="submit" class="secondary">Add</button></form>
+<form class="name-add" id="nameForm"><div class="field"><label for="newName">Add a name</label><input id="newName" type="text" maxlength="40" autocomplete="off"></div><button type="submit" class="secondary">Add</button></form>
+<p class="help">Names can have up to 40 characters: letters, numbers, spaces and dots. Up to 21 are printed. Longer names are shortened, and you can change the shortened name in “Printed as”.</p>
 <p class="help" id="monthHelp"></p>
 <div class="actions hidden" id="reloadBox"><button type="button" class="secondary" id="reload">Refresh names</button></div>
 </section>
@@ -32,7 +33,7 @@
 <section class="card"><h2>PDF</h2>
 <label class="check"><input type="checkbox" id="remarks" checked> Add a “Remark for late arrival” page at the end</label>
 <p class="help" id="pageCount"></p>
-<div class="actions"><button type="button" class="primary" id="pdfBtn">Create &amp; download PDF</button></div>
+<div class="actions"><button type="button" class="primary" id="pdfBtn">Create &amp; download PDF</button><button type="button" class="secondary" id="remarksBtn">Download only the late arrival page</button></div>
 <div class="status error hidden" id="formError" role="alert"></div>
 <div class="status hidden" id="saveStatus" role="status"></div>
 </section>
@@ -56,11 +57,30 @@ const MONTHS=['January','February','March','April','May','June','July','August',
    here that are not saved yet. unticked: names left out of the next PDF.
    The two saved lists are separate. The sheet's names are never stored in the browser, so they
    cannot be read there after signing out. */
-const lists={staff:{saved:[],added:[],unticked:new Set()},healers:{saved:[],added:[],unticked:new Set()}};
+// savedPrint: how a name is printed when that differs from the full name. print: changes typed here.
+const newList=()=>({saved:[],added:[],unticked:new Set(),savedPrint:{},print:{}}),lists={staff:newList(),healers:newList()};
 let sheet=null,remote=false,signIn='',busy=false; // sheet: {lastMonth, latestMonth} of the list in use; remote: it is the Google Sheet's
 
-// Same rule as the salary slip page and the sheet's script.
+// The rules in this part are the same in the sheet's script.
 const properCase=s=>String(s||'').trim().replace(/\s+/g,' ').toLowerCase().replace(/(^|[\s\-.'’(])(\p{L})/gu,(m,before,letter)=>before+letter.toUpperCase());
+const MAX_NAME=40, MAX_PRINT=21; // a final dot is not counted in MAX_PRINT
+// Only letters, numbers, spaces and single dots.
+const allowed=s=>String(s||'').normalize('NFC').replace(/[-–—_\/,&]/g,' ').replace(/[^\p{L}\p{M}0-9. \u00A0]/gu,'').replace(/\.(\s*\.)+/g,'.');
+const cleanName=s=>properCase(allowed(s)).slice(0,MAX_NAME).trim();
+function cleanPrint(s){
+  const name=cleanName(s),body=name.replace(/\.$/,'');
+  if(!/^\p{L}/u.test(name))return '';
+  return body.length>MAX_PRINT?body.slice(0,MAX_PRINT).trim():name;
+}
+// Long names: middle names become initials. If that is still too long, the name is cut and ends with a dot.
+function shorten(name){
+  if(name.replace(/\.$/,'').length<=MAX_PRINT)return name;
+  const words=name.split(' '),short=words.map((word,i)=>i&&i<words.length-1?word.match(/^.\p{M}*/u)[0]+'.':word).join(' ').replace(/\.(\s*\.)+/g,'.');
+  return short.replace(/\.$/,'').length<=MAX_PRINT?short:short.slice(0,MAX_PRINT).replace(/[. ]+$/,'')+'.';
+}
+const printName=(l,name)=>l.print[name]??l.savedPrint[name]??shorten(name);
+// Printed names that the saved list does not have yet. '' means that the full name is printed.
+const printChanges=(l,names)=>Object.fromEntries(names.filter(name=>printName(l,name)!==(l.savedPrint[name]??name)).map(name=>[name,printName(l,name)===name?'':printName(l,name)]));
 const group=()=>document.querySelector('[name=group]:checked').value;
 const list=()=>lists[group()];
 const people=()=>[...list().saved,...list().added];
@@ -74,7 +94,7 @@ function setStatus(text,bad=false){$('syncStatus').textContent=text;$('syncStatu
 function showError(text){$('formError').textContent=text;$('formError').classList.toggle('hidden',!text)}
 function showSaved(text,bad=false){$('saveStatus').textContent=text;$('saveStatus').className=text?bad?'status error':'status':'hidden'}
 function clearMessages(){showError('');showSaved('')}
-function setBusy(on){busy=on;$('pdfBtn').disabled=$('reload').disabled=on}
+function setBusy(on){busy=on;$('pdfBtn').disabled=$('remarksBtn').disabled=$('reload').disabled=on}
 function render(){
   const {saved,added,unticked}=list(),healers=group()==='healers';
   $('listTitle').textContent=healers?'Healers':'Staff';
@@ -83,6 +103,12 @@ function render(){
     row.className='name-row';label.className='check';box.type='checkbox';box.value=name;box.checked=!unticked.has(name);
     label.append(box,name);row.append(label);
     if(added.includes(name)){const remove=document.createElement('button');remove.type='button';remove.className='danger';remove.textContent='×';remove.dataset.name=name;remove.setAttribute('aria-label',`Take ${name} off this page`);row.append(remove)}
+    const printed=printName(list(),name);
+    if(printed!==name||shorten(name)!==name){
+      const field=document.createElement('label'),caption=document.createElement('span'),input=document.createElement('input');
+      field.className='print-name';caption.textContent='Printed as';input.type='text';input.maxLength=MAX_PRINT+1;input.autocomplete='off';input.value=printed;input.dataset.print=name;input.setAttribute('aria-label',`Printed as, for ${name}`);
+      field.append(caption,input);row.append(field);
+    }
     return row;
   }));
   if(!saved.length&&!added.length){const empty=document.createElement('div');empty.className='no-data';empty.textContent='No names yet. Add the first one below.';$('names').append(empty)}
@@ -109,7 +135,21 @@ $('month').addEventListener('change',()=>{
   // A PDF for one person must not leave everyone else unticked for the next month.
   Object.values(lists).forEach(l=>l.unticked.clear());clearMessages();render();
 });
-$('names').addEventListener('change',ev=>{list().unticked[ev.target.checked?'delete':'add'](ev.target.value);clearMessages();showCounts()});
+// Characters that are not allowed disappear while typing, and the cursor stays where it was.
+function filterTyping(input){
+  const value=allowed(input.value);if(value===input.value)return;
+  const at=allowed(input.value.slice(0,input.selectionStart)).length;input.value=value;input.setSelectionRange(at,at);
+}
+// An emptied box goes back to the automatic short name.
+function keepPrint(input){list().print[input.dataset.print]=cleanPrint(input.value)||shorten(input.dataset.print)}
+document.querySelector('main').addEventListener('input',ev=>{
+  const input=ev.target;if(ev.isComposing||(input.id!=='newName'&&!input.dataset.print))return;
+  filterTyping(input);if(input.dataset.print){keepPrint(input);clearMessages()}
+});
+$('names').addEventListener('change',ev=>{
+  if(ev.target.dataset.print){const name=ev.target.dataset.print;keepPrint(ev.target);ev.target.value=printName(list(),name);return}
+  list().unticked[ev.target.checked?'delete':'add'](ev.target.value);clearMessages();showCounts();
+});
 $('names').addEventListener('click',ev=>{
   const name=ev.target.closest('button')?.dataset.name;if(!name||busy)return;
   list().added=list().added.filter(n=>n!==name);list().unticked.delete(name);render();
@@ -117,7 +157,7 @@ $('names').addEventListener('click',ev=>{
 $('tickAll').addEventListener('click',()=>{list().unticked.clear();clearMessages();render()});
 $('tickNone').addEventListener('click',()=>{people().forEach(name=>list().unticked.add(name));clearMessages();render()});
 $('nameForm').addEventListener('submit',ev=>{
-  ev.preventDefault();const input=$('newName'),name=properCase(input.value);clearMessages();
+  ev.preventDefault();const input=$('newName'),name=cleanName(input.value);clearMessages();
   if(busy)return;
   if(!/^\p{L}/u.test(name)){showError('Enter a name that starts with a letter.');input.focus();return}
   if(!people().includes(name))list().added.push(name);
@@ -139,26 +179,31 @@ async function callServer(body){
 function adopt(result){
   sheet={lastMonth:result.lastMonth,latestMonth:result.latestMonth};
   for(const key of Object.keys(lists)){
-    const l=lists[key];l.saved=result[key].map(properCase);l.added=l.added.filter(name=>!l.saved.includes(name));
+    const l=lists[key];l.saved=[...new Set(result[key].map(cleanName).filter(Boolean))];
+    l.savedPrint=Object.fromEntries(Object.entries(result.print?.[key]||{}).map(([name,print])=>[cleanName(name),cleanPrint(print)]).filter(([,print])=>print));
+    l.added=l.added.filter(name=>!l.saved.includes(name));
     l.unticked=new Set([...l.unticked].filter(name=>l.saved.includes(name)||l.added.includes(name)));
+    l.print=Object.fromEntries(Object.entries(l.print).filter(([name])=>l.saved.includes(name)||l.added.includes(name)));
   }
 }
 // The first version of this page kept healers in the browser. Any that never reached a sheet are offered here.
-function oldHealers(){try{const old=JSON.parse(localStorage.getItem(OLD_STORAGE)||'null');return old&&!old.syncedUrl?(old.healers||[]).map(properCase).filter(Boolean):[]}catch{return []}}
+function oldHealers(){try{const old=JSON.parse(localStorage.getItem(OLD_STORAGE)||'null');return old&&!old.syncedUrl?(old.healers||[]).map(cleanName).filter(Boolean):[]}catch{return []}}
 /* Without a sign-in the names are kept in this browser, by the same rules as saveAttendance in the sheet's script. */
 function readLocal(){
   let data={};try{data=JSON.parse(localStorage.getItem(STORAGE)||'{}')||{}}catch(e){console.warn('The names saved in this browser could not be read.',e)}
   const d=new Date(),latest=new Date(d.getFullYear(),d.getMonth()+2,1);
-  return {staff:data.staff||[],healers:data.healers||[],lastMonth:{staff:'',healers:'',...data.lastMonth},latestMonth:`${latest.getFullYear()}-${String(latest.getMonth()+1).padStart(2,'0')}`};
+  const names=key=>[...new Set((data[key]||[]).map(cleanName).filter(Boolean))];
+  return {staff:names('staff'),healers:names('healers'),print:{staff:{},healers:{},...data.print},lastMonth:{staff:'',healers:'',...data.lastMonth},latestMonth:`${latest.getFullYear()}-${String(latest.getMonth()+1).padStart(2,'0')}`};
 }
-function saveLocal({group:who,month,add,remove,complete}){
+function saveLocal({group:who,month,add,remove,complete,print}){
   const data=readLocal();
   if(month>data.lastMonth[who]&&month<=data.latestMonth){
     data[who]=data[who].filter(name=>!remove.includes(name));
     if(complete)data.lastMonth[who]=month;
   }
   data[who]=[...new Set([...data[who],...add])];
-  try{localStorage.setItem(STORAGE,JSON.stringify({staff:data.staff,healers:data.healers,lastMonth:data.lastMonth}))}catch(e){console.warn(e);throw new Error('This browser does not allow saving.')}
+  data.print[who]=Object.fromEntries(Object.entries({...data.print[who],...print}).filter(([name,short])=>short&&data[who].includes(name)));
+  try{localStorage.setItem(STORAGE,JSON.stringify({staff:data.staff,healers:data.healers,print:data.print,lastMonth:data.lastMonth}))}catch(e){console.warn(e);throw new Error('This browser does not allow saving.')}
   return data;
 }
 function useLocal(){remote=false;adopt(readLocal())}
@@ -177,50 +222,67 @@ async function load(){
 $('reload').addEventListener('click',()=>{clearMessages();load()});
 
 /* ---------- PDF ----------
-   Same layout as the centre's Excel format: Date, then IN / OUT / SIGN for each person. */
+   Columns as in the centre's Excel format (Date, then IN / OUT / SIGN for each person), in the
+   colours and font of the other PDF generators. */
 function monthInfo(){const m=/^(\d{4})-(\d{2})$/.exec($('month').value);return m&&{year:+m[1],index:+m[2]-1,days:new Date(+m[1],+m[2],0).getDate(),name:MONTHS[+m[2]-1]}}
-const MARGIN=10;
-function tools(doc){
-  doc.setDrawColor(0);doc.setTextColor(0);
-  const box=(x,y,w,h,thick)=>{doc.setLineWidth(thick?.5:.2);doc.rect(x,y,w,h)};
-  const text=(value,x,y,w,h,size,bold=true)=>{
-    doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);
-    while(doc.getTextWidth(value)>w-2&&size>5)doc.setFontSize(size-=.25);
-    doc.text(value,x+w/2,y+h/2,{align:'center',baseline:'middle'});
+
+const FONT_BASE='https://cdn.jsdelivr.net/gh/notofonts/notofonts.github.io@noto-monthly-release-24.9.1/fonts/NotoSans/hinted/ttf/NotoSans-';
+let fontsPromise;
+async function loadFonts(){
+  const load=async style=>{const response=await fetch(FONT_BASE+style+'.ttf',{signal:AbortSignal.timeout(20000)});if(!response.ok)throw new Error('Noto Sans font download failed');const bytes=new Uint8Array(await response.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(binary)};
+  return Promise.all([load('Regular'),load('Bold')]);
+}
+
+const PURPLE=[126,98,164],INK=[48,40,57],LINE=[190,170,212],LIGHT=[238,231,246],STRIPE=[252,250,255],WHITE=[255,255,255];
+const LEFT=12,WIDTH=186,TABLE_TOP=31;
+function tools(doc,font){
+  const box=(x,y,w,h,fill)=>{doc.setDrawColor(...LINE);doc.setLineWidth(.25);if(fill)doc.setFillColor(...fill);doc.rect(x,y,w,h,fill?'FD':'S')};
+  const text=(value,x,y,{size=9,bold=false,color=INK,align='center',max}={})=>{
+    doc.setFont(font,bold?'bold':'normal');doc.setTextColor(...color);doc.setFontSize(size);
+    if(max)while(doc.getTextWidth(value)>max&&size>5)doc.setFontSize(size-=.25);
+    doc.text(value,x,y,{align,baseline:'middle'});
   };
-  return {box,text};
+  const header=title=>{
+    const middle=LEFT+WIDTH/2;
+    text('LIGHTWORKERS BRAHAMAPUTRA',middle,13,{size:15,bold:true,color:PURPLE});
+    text('4th Floor, Advika Tower, MG Road, Pan Bazar, Guwahati, Assam - 781001',middle,18.5,{size:8});
+    box(LEFT,TABLE_TOP-8,WIDTH,8,PURPLE);text(title,middle,TABLE_TOP-4,{size:11,bold:true,color:WHITE});
+  };
+  return {box,text,header};
 }
-function drawAttendance(doc,names,info){
-  const {box,text}=tools(doc),width=210-2*MARGIN,height=297-2*MARGIN,dateWidth=28,titleHeight=10,headHeight=8;
-  const personWidth=(width-dateWidth)/names.length,cell=personWidth/3,rowHeight=(height-2*titleHeight-2*headHeight)/info.days;
-  const suffix=`-${info.name.slice(0,3)}-${String(info.year).slice(2)}`;
-  let y=MARGIN;
-  text('LIGHTWORKERS BRAHAMAPUTRA',MARGIN,y,width,titleHeight,17);box(MARGIN,y,width,titleHeight);y+=titleHeight;
-  text(`ATTENDANCE SHEET FOR THE MONTH OF ${info.name.toUpperCase()} ${info.year}`,MARGIN,y,width,titleHeight,14);box(MARGIN,y,width,titleHeight);y+=titleHeight;
-  const top=y;
-  text('Date',MARGIN,y,dateWidth,2*headHeight,13);box(MARGIN,y,dateWidth,2*headHeight);
+function drawAttendance(doc,font,names,info){
+  const {box,text,header}=tools(doc,font),dateWidth=30,headHeight=7,bottom=284;
+  const personWidth=(WIDTH-dateWidth)/names.length,cell=personWidth/3,left=LEFT+dateWidth,firstRow=TABLE_TOP+2*headHeight,rowHeight=(bottom-firstRow)/info.days;
+  header(`ATTENDANCE SHEET FOR THE MONTH OF ${info.name.toUpperCase()} ${info.year}`);
+  box(LEFT,TABLE_TOP,dateWidth,2*headHeight,LIGHT);text('Date',LEFT+dateWidth/2,TABLE_TOP+headHeight,{size:11,bold:true,color:PURPLE});
   names.forEach((name,i)=>{
-    const x=MARGIN+dateWidth+i*personWidth;
-    text(name,x,y,personWidth,headHeight,13);box(x,y,personWidth,headHeight);
-    ['IN','OUT','SIGN'].forEach((label,c)=>{text(label,x+c*cell,y+headHeight,cell,headHeight,11);box(x+c*cell,y+headHeight,cell,headHeight)});
+    const x=left+i*personWidth;
+    box(x,TABLE_TOP,personWidth,headHeight,LIGHT);text(name,x+personWidth/2,TABLE_TOP+headHeight/2,{size:11,bold:true,color:PURPLE,max:personWidth-3});
+    ['IN','OUT','SIGN'].forEach((label,c)=>{box(x+c*cell,TABLE_TOP+headHeight,cell,headHeight,LIGHT);text(label,x+(c+.5)*cell,TABLE_TOP+headHeight*1.5,{bold:true})});
   });
-  y+=2*headHeight;
-  for(let day=1;day<=info.days;day++,y+=rowHeight){
-    text(day+suffix,MARGIN,y,dateWidth,rowHeight,12);box(MARGIN,y,dateWidth,rowHeight);
-    for(let c=0;c<names.length*3;c++)box(MARGIN+dateWidth+c*cell,y,cell,rowHeight);
+  for(let day=1;day<=info.days;day++){
+    const y=firstRow+(day-1)*rowHeight,fill=day%2?WHITE:STRIPE,middle=y+rowHeight/2;
+    box(LEFT,y,dateWidth,rowHeight,fill);
+    text(['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(info.year,info.index,day).getDay()],LEFT+7,middle);
+    text('|',LEFT+12.5,middle);
+    text(`${String(day).padStart(2,'0')}-${info.name.slice(0,3)}`,LEFT+21,middle);
+    for(let c=0;c<names.length*3;c++)box(left+c*cell,y,cell,rowHeight,fill);
   }
-  // Thicker outlines keep each person's columns apart, as in the Excel format.
-  names.forEach((name,i)=>box(MARGIN+dateWidth+i*personWidth,top,personWidth,y-top,true));
-  box(MARGIN,MARGIN,width,height,true);
+  // Darker outlines keep each person's columns apart.
+  doc.setDrawColor(...PURPLE);doc.setLineWidth(.45);
+  names.forEach((name,i)=>doc.rect(left+i*personWidth,TABLE_TOP,personWidth,bottom-TABLE_TOP));
+  doc.rect(LEFT,TABLE_TOP,WIDTH,bottom-TABLE_TOP);
 }
-function drawRemarks(doc){
-  const {box,text}=tools(doc),widths=[17,36,75,149],rowHeight=11;
-  text('REMARK FOR LATE ARRIVAL',MARGIN,MARGIN,277,12,17);box(MARGIN,MARGIN,277,12);
-  for(let row=0;row<16;row++){
-    let x=MARGIN;const y=MARGIN+12+row*rowHeight;
-    widths.forEach((w,c)=>{if(!row)text(['SL NO','DATE','NAME','REASON'][c],x,y,w,rowHeight,12);box(x,y,w,rowHeight);x+=w});
+function drawRemarks(doc,font){
+  const {box,text,header}=tools(doc,font),columns=[['SL NO',15],['DATE',27],['NAME',54],['REASON',90]],headHeight=9,rowHeight=22,rows=11;
+  header('REMARK FOR LATE ARRIVAL');
+  let x=LEFT;
+  for(const [label,width] of columns){
+    box(x,TABLE_TOP,width,headHeight,LIGHT);text(label,x+width/2,TABLE_TOP+headHeight/2,{bold:true,color:PURPLE});
+    for(let row=0;row<rows;row++)box(x,TABLE_TOP+headHeight+row*rowHeight,width,rowHeight,row%2?STRIPE:WHITE);
+    x+=width;
   }
-  box(MARGIN,MARGIN,277,12+16*rowHeight,true);
+  doc.setDrawColor(...PURPLE);doc.setLineWidth(.45);doc.rect(LEFT,TABLE_TOP,WIDTH,headHeight+rows*rowHeight);
 }
 function askAboutRemoval(names,month){
   $('removeTitle').textContent=`First sheet for ${monthName(month)}`;
@@ -228,6 +290,21 @@ function askAboutRemoval(names,month){
   const dialog=$('removeDialog');dialog.returnValue='';dialog.showModal();
   return new Promise(resolve=>dialog.addEventListener('close',()=>resolve(dialog.returnValue),{once:true}));
 }
+async function newPdf(){
+  const doc=new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true});let font='helvetica';
+  try{const [regular,bold]=await (fontsPromise??=loadFonts());doc.addFileToVFS('NotoSans-Regular.ttf',regular);doc.addFont('NotoSans-Regular.ttf','NotoSans','normal');doc.addFileToVFS('NotoSans-Bold.ttf',bold);doc.addFont('NotoSans-Bold.ttf','NotoSans','bold');font='NotoSans'}catch(e){fontsPromise=null;console.warn('Noto Sans unavailable; using Helvetica.',e)}
+  return {doc,font};
+}
+// The late arrival page on its own. It has no names or month, so nothing is saved.
+$('remarksBtn').addEventListener('click',async()=>{
+  if(busy)return;
+  clearMessages();
+  if(!window.jspdf?.jsPDF){showError('The PDF library could not be loaded. Check your internet connection and reload the page.');return}
+  setBusy(true);
+  try{const {doc,font}=await newPdf();drawRemarks(doc,font);doc.save('LWKS Remark for Late Arrival.pdf')}
+  catch(e){console.error(e);showError('The PDF could not be created. Please try again.')}
+  finally{setBusy(false)}
+});
 $('pdfBtn').addEventListener('click',async()=>{
   if(busy)return;
   clearMessages();const info=monthInfo(),sheets=pages(),month=$('month').value,who=group(),l=lists[who];
@@ -237,17 +314,20 @@ $('pdfBtn').addEventListener('click',async()=>{
   const left=l.saved.filter(name=>l.unticked.has(name)),add=l.added.filter(name=>!l.unticked.has(name)),first=isFirstSheet(),remarks=$('remarks').checked;
   let choice='keep';
   if(first&&left.length){setBusy(true);choice=await askAboutRemoval(left,month);setBusy(false);if(!choice)return}
+  setBusy(true);
   try{
-    const doc=new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true});
-    sheets.forEach((names,i)=>{if(i)doc.addPage('a4','portrait');drawAttendance(doc,names,info)});
-    if(remarks){doc.addPage('a4','landscape');drawRemarks(doc)}
+    const {doc,font}=await newPdf();
+    sheets.forEach((names,i)=>{if(i)doc.addPage();drawAttendance(doc,font,names.map(name=>printName(l,name)),info)});
+    if(remarks){doc.addPage();drawRemarks(doc,font)}
     doc.save(`LWKS ${who==='staff'?'Staff':'Healers'} Attendance ${info.name.slice(0,3)} ${String(info.year).slice(2)}.pdf`);
   }catch(e){console.error(e);showError('The PDF could not be created. Please try again.');return}
+  finally{setBusy(false)}
 
   // The month counts as made once everyone in the list was printed or removed, not after a PDF for a few people.
   const remove=choice==='remove'?left:[],complete=first&&(!left.length||choice==='remove');
-  if(!sheet||(!add.length&&!remove.length&&!complete))return;
-  const toSheet=remote,change={group:who,month,add,remove,complete};setBusy(true);showSaved('Saving the names…');
+  const print=printChanges(l,[...l.saved.filter(name=>!remove.includes(name)),...add]),printed=Object.keys(print).length;
+  if(!sheet||(!add.length&&!remove.length&&!complete&&!printed))return;
+  const toSheet=remote,change={group:who,month,add,remove,complete,print};setBusy(true);showSaved('Saving the names…');
   try{
     const result=toSheet?await callServer(change):saveLocal(change);if(remote!==toSheet)return;
     adopt(result);
@@ -255,7 +335,8 @@ $('pdfBtn').addEventListener('click',async()=>{
     const gone=remove.filter(name=>!l.saved.includes(name)),stayed=remove.filter(name=>l.saved.includes(name));
     if(gone.length)parts.push(`Removed from the list: ${gone.join(', ')}.`);
     if(stayed.length)parts.push(`Not removed, because the first sheet for this month was already made: ${stayed.join(', ')}.`);
-    showSaved(parts.join(' '));
+    if(printed)parts.push(result.print?`Printed names saved: ${Object.entries(print).map(([name,short])=>short||name).join(', ')}.`:'The printed names were not saved, because the script in the Google Sheet is an older version. The admin has to update it.');
+    showSaved(parts.join(' ').replace(/\.{2,}/g,'.'),toSheet&&printed&&!result.print);
   }catch(e){if(remote===toSheet)showSaved('The PDF was created, but the names could not be saved. '+e.message,true)}
   finally{setBusy(false);render()}
 });
@@ -263,14 +344,14 @@ $('pdfBtn').addEventListener('click',async()=>{
 /* ---------- Sign-in ----------
    Anyone can make a PDF. Signing in switches from the names in this browser to those in the Google Sheet. */
 {
-  // Blank sheets are printed ahead, so late in the month start on the next one.
-  const d=new Date(),next=new Date(d.getFullYear(),d.getMonth()+(d.getDate()>20?1:0),1);
+  // Blank sheets are printed ahead, so once more than 75% of the month has passed, start on the next one.
+  const d=new Date(),days=new Date(d.getFullYear(),d.getMonth()+1,0).getDate(),next=new Date(d.getFullYear(),d.getMonth()+(d.getDate()/days>.75?1:0),1);
   $('month').value=`${next.getFullYear()}-${String(next.getMonth()+1).padStart(2,'0')}`;useLocal();render();
 }
 document.addEventListener('signinstatus',ev=>{
   const now=ev.detail.state;if(now===signIn)return; // checked again each time the visitor returns to this tab
   signIn=now;clearMessages();
-  if(now==='in'){sheet=null;Object.values(lists).forEach(l=>{l.saved=[]});render();load();return}
+  if(now==='in'){sheet=null;Object.values(lists).forEach(l=>{l.saved=[];l.savedPrint={}});render();load();return}
   useLocal();
   setStatus((now==='out'?'You are not signed in.':ev.detail.error||'Sign-in could not be checked.')+' Names are saved in this browser when you create the PDF. To use the names in the Google Sheet, sign in at the top right.',now!=='out');
   render();

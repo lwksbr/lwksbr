@@ -15,16 +15,23 @@ export async function onRequestPost({ request, env, data }) {
   if (!/^application\/json\b/i.test(request.headers.get("content-type") ?? "")) return json({ error: "Invalid request." }, 415);
   let body;
   try { body = await request.json(); } catch { return json({ error: "Invalid JSON." }, 400); }
-  const { group, month, add, remove, complete } = body ?? {};
-  if (!["staff", "healers"].includes(group) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !isNameList(add) || !isNameList(remove)) {
+  const { group, month, add, remove, complete, print = {} } = body ?? {};
+  if (!["staff", "healers"].includes(group) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !isNameList(add) || !isNameList(remove) || !isPrintList(print)) {
     return json({ error: "Check the month and the names." }, 400);
   }
-  return askSheet(env, { action: "saveAttendance", group, month, add, remove, complete: complete === true });
+  return askSheet(env, { action: "saveAttendance", group, month, add, remove, complete: complete === true, print });
 }
 
 function isNameList(list) {
   return Array.isArray(list) && list.length <= MAX_NAMES &&
-    list.every((name) => typeof name === "string" && name.trim() && name.length <= 100);
+    list.every((name) => typeof name === "string" && name.trim() && name.length <= 40);
+}
+
+/** { full name: printed name }, where "" means that the full name is printed. */
+function isPrintList(print) {
+  return print !== null && typeof print === "object" && !Array.isArray(print) &&
+    (!Object.keys(print).length || isNameList(Object.keys(print))) &&
+    Object.values(print).every((name) => typeof name === "string" && name.length <= 22);
 }
 
 async function askSheet(env, message) {
@@ -49,7 +56,7 @@ async function askSheet(env, message) {
     console.error("The attendance sheet refused a request.", result.error);
     return json({ error: result.error === "Unknown request." ? "The script in the Google Sheet is an older version. The admin has to update it." : result.error || "The Google Sheet refused the request." }, 502);
   }
-  return json({ staff: result.staff, healers: result.healers, lastMonth: result.lastMonth, latestMonth: result.latestMonth });
+  return json({ staff: result.staff, healers: result.healers, print: result.print, lastMonth: result.lastMonth, latestMonth: result.latestMonth });
 }
 
 function json(body, status = 200) {

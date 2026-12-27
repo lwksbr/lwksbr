@@ -3,11 +3,15 @@
 // Paste this into Extensions > Apps Script of that sheet. The steps are in salary-slip-help.html and attendance-help.html.
 // The salary slip page reads and writes columns A and B of the "Employees" tab.
 // The attendance page has its own names, in column A of the "Attendance Staff" and "Healers" tabs.
+// Their "Print Name" column holds the shorter form used on the PDF, where there is one.
 // The website's server reads them (functions/api/attendance.js), so visitors never see the access key.
 
 const TAB_NAME = 'Employees';
 const HEADERS = ['Employee Name', 'Basic Salary'];
 const ATTENDANCE_TABS = { staff: 'Attendance Staff', healers: 'Healers' };
+const PRINT_HEADER = 'Print Name';
+const MAX_NAME = 40;
+const MAX_PRINT = 21; // not counting a final dot
 
 /** Run this once from the editor. It prepares the tab and shows the access key in the log. */
 function setup() {
@@ -69,7 +73,7 @@ function onEdit(e) {
   for (let i = 1; i <= range.getNumRows(); i++) {
     const cell = range.getCell(i, 1);
     if (cell.getRow() === 1 || cell.getFormula()) continue;
-    const name = properCase(cell.getValue());
+    const name = (range.getSheet().getName() === TAB_NAME ? properCase : cleanName)(cell.getValue());
     if (name !== cell.getValue()) cell.setValue(name);
   }
 }
@@ -84,7 +88,7 @@ function attendanceSheet(book, group) {
   sheet.setColumnWidth(1, 240);
   // The staff list starts as a copy of the salary names. After that the two are separate.
   const employees = group === 'staff' && book.getSheetByName(TAB_NAME);
-  if (employees) addNames(sheet, readEmployees(employees).map((employee) => employee.name).filter((name) => /^\p{L}/u.test(name)));
+  if (employees) addNames(sheet, readEmployees(employees).map((employee) => cleanName(employee.name)).filter((name) => /^\p{L}/u.test(name)));
   return sheet;
 }
 
@@ -92,7 +96,7 @@ function attendanceSheet(book, group) {
 function nameRows(sheet) {
   const last = sheet.getLastRow();
   if (last < 2) return [];
-  return sheet.getRange(2, 1, last - 1, 1).getValues().map(([name]) => properCase(name));
+  return sheet.getRange(2, 1, last - 1, 1).getValues().map(([name]) => cleanName(name));
 }
 
 function readNames(sheet) {
@@ -104,12 +108,45 @@ function addNames(sheet, names) {
   [...new Set(names)].filter((name) => !present.includes(name)).forEach((name) => sheet.appendRow([name]));
 }
 
+/** The column headed "Print Name", or 0. A new one goes after the last used column, so nothing is overwritten. */
+function printColumn(sheet, create) {
+  const last = sheet.getLastColumn();
+  const found = last ? sheet.getRange(1, 1, 1, last).getValues()[0].indexOf(PRINT_HEADER) + 1 : 0;
+  if (found || !create) return found;
+  sheet.getRange(1, last + 1).setValue(PRINT_HEADER).setFontWeight('bold');
+  sheet.setColumnWidth(last + 1, 200);
+  return last + 1;
+}
+
+/** The names that are printed differently, as { full name: printed name }. */
+function readPrintNames(sheet) {
+  const column = printColumn(sheet, false), rows = nameRows(sheet), result = {};
+  if (!column || !rows.length) return result;
+  sheet.getRange(2, column, rows.length, 1).getValues().forEach(([value], i) => {
+    const print = cleanPrint(value);
+    if (rows[i] && print && !result[rows[i]]) result[rows[i]] = print;
+  });
+  return result;
+}
+
+/** changes: { full name: printed name }, where '' means that the full name is printed. */
+function savePrintNames(sheet, changes) {
+  const names = Object.keys(changes);
+  if (!names.length) return;
+  const column = printColumn(sheet, true);
+  nameRows(sheet).forEach((name, i) => {
+    if (names.includes(name)) sheet.getRange(i + 2, column).setValue(cleanPrint(changes[name]));
+  });
+}
+
 /** Both lists, and for each the last month whose first sheet has been made. */
 function attendance(book) {
   const properties = PropertiesService.getScriptProperties();
-  const result = { ok: true, lastMonth: {}, latestMonth: latestMonth() };
+  const result = { ok: true, print: {}, lastMonth: {}, latestMonth: latestMonth() };
   Object.keys(ATTENDANCE_TABS).forEach((group) => {
-    result[group] = readNames(attendanceSheet(book, group));
+    const sheet = attendanceSheet(book, group);
+    result[group] = readNames(sheet);
+    result.print[group] = readPrintNames(sheet);
     result.lastMonth[group] = properties.getProperty('LAST_MONTH_' + group) || '';
   });
   return result;
@@ -129,10 +166,10 @@ function saveAttendance(book, request) {
   const group = request.group, add = request.add, remove = request.remove;
   if (!Object.keys(ATTENDANCE_TABS).includes(group) || !/^\d{4}-\d{2}$/.test(request.month)) throw new Error('The attendance details are not valid.');
   if (!Array.isArray(add) || !Array.isArray(remove) || add.length > 500) throw new Error('The attendance list is not valid.');
-  const adding = add.map(properCase);
-  const removing = remove.map(properCase);
+  const adding = add.map(cleanName);
+  const removing = remove.map(cleanName);
   // Starting with a letter also stops a name from being read as a formula.
-  if (adding.some((name) => !/^\p{L}/u.test(name) || name.length > 100)) throw new Error('A name is not valid.');
+  if (adding.some((name) => !/^\p{L}/u.test(name))) throw new Error('A name is not valid.');
 
   const sheet = attendanceSheet(book, group);
   const properties = PropertiesService.getScriptProperties();
@@ -148,6 +185,7 @@ function saveAttendance(book, request) {
     if (request.complete) properties.setProperty('LAST_MONTH_' + group, request.month);
   }
   addNames(sheet, adding);
+  savePrintNames(sheet, request.print || {});
 }
 
 function readEmployees(sheet) {
@@ -189,6 +227,20 @@ function writeEmployees(sheet, employees) {
 function properCase(text) {
   return String(text || '').trim().replace(/\s+/g, ' ').toLowerCase()
     .replace(/(^|[\s\-.'\u2019(])(\p{L})/gu, (match, before, letter) => before + letter.toUpperCase());
+}
+
+// The next two follow the same rules as the attendance page.
+/** Attendance names: letters, numbers, spaces and single dots, in Proper Case, up to 40 characters. */
+function cleanName(text) {
+  const plain = String(text || '').normalize('NFC').replace(/[\-\u2013\u2014_\/,&]/g, ' ').replace(/[^\p{L}\p{M}0-9. \u00A0]/gu, '').replace(/\.(\s*\.)+/g, '.');
+  return properCase(plain).slice(0, MAX_NAME).trim();
+}
+
+/** A printed name: up to 21 characters and a final dot. Anything not starting with a letter is dropped. */
+function cleanPrint(text) {
+  const name = cleanName(text), body = name.replace(/\.$/, '');
+  if (!/^\p{L}/u.test(name)) return '';
+  return body.length > MAX_PRINT ? body.slice(0, MAX_PRINT).trim() : name;
 }
 
 function reply(data) {

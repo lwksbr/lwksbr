@@ -15,13 +15,26 @@
       <h2>Make an attendance sheet</h2>
       <ol>
         <li>Choose <strong>Staff</strong> or <strong>Healers</strong>.</li>
-        <li>Check the <strong>Month and year</strong>. After the 20th, the page starts on the next month.</li>
+        <li>Check the <strong>Month and year</strong>.</li>
         <li>Choose how many people to print on each page, up to 3. The whole month always fits on one page.</li>
         <li>Untick anyone who should not be on this PDF. To add someone, type the name and select <strong>Add</strong>. Names are put in Proper Case automatically.</li>
-        <li>Untick <strong>Remark for late arrival</strong> if you do not need that page.</li>
+        <li>For a long name, check <strong>Printed as</strong> under it and change it if needed.</li>
+        <li>Untick <strong>Remark for late arrival</strong> if you do not need that page. To print only that page, select <strong>Download only the late arrival page</strong>.</li>
         <li>Select <strong>Create &amp; download PDF</strong>, then print it.</li>
       </ol>
       <div class="actions"><a class="button" href="attendance_pdf_generator.html">Open Attendance Format PDF Generator</a></div>
+    </section>
+
+    <section class="card" id="long-names">
+      <h2>Long names</h2>
+      <ul>
+        <li>A name can have up to <strong>40 characters</strong>: letters, numbers, spaces and dots. Other characters are removed.</li>
+        <li>Up to <strong>21 characters</strong> are printed. The last dot is not counted.</li>
+        <li>In a longer name, the middle names become initials. If it is still too long, it is cut and ends with a dot.</li>
+        <li>To print something else, type it in <strong>Printed as</strong>. Empty the box to get the automatic short name back.</li>
+      </ul>
+      <div class="example"><strong>Example:</strong> Shantanu Kumar Bhattacharya is printed as <strong>Shantanu K. Bhattacha.</strong></div>
+      <p>The full name and the printed name are both saved when you create the PDF. In the Google Sheet, the printed name is in the <strong>Print Name</strong> column.</p>
     </section>
 
     <section class="card" id="names">
@@ -72,7 +85,7 @@
       <h2>If something does not work</h2>
       <ul>
         <li><strong>The names list is not linked to the website yet:</strong> complete steps 3 and 4 of the setup above.</li>
-        <li><strong>The script in the Google Sheet is an older version:</strong> complete steps 1 and 2 of the setup above.</li>
+        <li><strong>The script in the Google Sheet is an older version, or printed names are not saved:</strong> complete steps 1 and 2 of the setup above.</li>
         <li><strong>The access key is not correct:</strong> check <code>ATTENDANCE_SHEET_KEY</code> in Cloudflare, then deploy again.</li>
         <li><strong>The Google Sheet could not be reached:</strong> check your internet connection and select <strong>Refresh names</strong>. Until it works, the page uses the names saved in your browser.</li>
         <li><strong>The PDF does not download:</strong> check your internet connection, allow downloads for the site and try again.</li>
