@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/favicon.ico" type="image/x-icon">
+<meta name="theme-color" content="#4d286c">
+<meta name="robots" content="noindex">
+<title>Class Accounts | Lightworkers Brahamaputra</title>
+<meta name="description" content="Class fees and installments for approved centre staff.">
+<link rel="stylesheet" href="records.css">
+<style>
+.number{text-align:right;white-space:nowrap}
+td input.fee{width:100px;text-align:right}
+.pay{display:inline-block;margin:2px 5px 2px 0;padding:4px 9px;font-size:13px;font-weight:500}
+.due{color:var(--danger);font-weight:700}
+.totals{max-width:460px}
+.totals td:last-child{text-align:right}
+.totals tr:last-child td{font-weight:700;color:var(--deep)}
+.choices{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin-top:10px}
+#paymentDialog{width:min(520px,calc(100vw - 20px))}
+</style>
+</head>
+<body>
+<header class="top"><div><div data-sign-in></div><div class="eyebrow">Lightworkers Brahamaputra</div><h1>Class accounts</h1><a class="back" href="centre-related-work-base.html">← Centre Related Work Base</a></div></header>
+<main>
+  <section id="gate" class="gate" aria-live="polite"><h2 id="gateTitle">Checking sign-in…</h2><p id="gateText">Please wait.</p></section>
+
+  <div id="app" hidden>
+    <div class="card">
+      <div class="inline"><label>Class<select id="classSelect"></select></label><button type="button" id="newClass">Add class</button><button type="button" class="light" id="allExcel">Download all classes (Excel)</button></div>
+    </div>
+    <div class="message" data-message role="alert" hidden></div>
+
+    <div id="account" hidden>
+      <div class="card bar">
+        <button type="button" id="makePdf">Download PDF</button>
+        <button type="button" id="makeExcel">Download Excel</button>
+      </div>
+
+      <form class="card" id="accountForm" novalidate>
+        <div class="grid">
+          <label>Fee for freshers (₹)<input name="fresher_fee" inputmode="numeric" autocomplete="off"></label>
+          <label>Fee for reviewers (₹)<input name="reviewer_fee" inputmode="numeric" autocomplete="off"></label>
+          <label class="wide">Note below the accounts<textarea name="footnote" maxlength="1000" placeholder="For example: *₹10,000 cash was handed over to … on …"></textarea></label>
+        </div>
+        <p class="help">These fees are filled in when you add a student. Changing them does not change students already added.</p>
+        <button type="submit">Save fees and note</button>
+      </form>
+
+      <form class="card" id="addForm" novalidate>
+        <div class="grid">
+          <label class="full-small">Add a student<input id="addName" maxlength="120" autocomplete="off" placeholder="Type a name or phone number"></label>
+          <label>Attending as<select id="addType"><option value="fresher">Fresher</option><option value="reviewer">Reviewer</option></select></label>
+          <label>Fee (₹)<input id="addFee" inputmode="numeric" autocomplete="off"></label>
+        </div>
+        <div id="choices" class="choices"></div>
+      </form>
+
+      <div class="card table"><table>
+        <thead><tr><th>No.</th><th>Name</th><th>Total fee (₹)</th><th>Payments</th><th class="number">Pending (₹)</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table><p id="noRows" class="empty">No students in this class yet.</p></div>
+
+      <div class="card table totals"><table><tbody id="totals"></tbody></table></div>
+    </div>
+  </div>
+</main>
+
+<dialog id="paymentDialog" aria-labelledby="paymentTitle">
+  <div class="dialog-head"><h2 id="paymentTitle"></h2><button type="button" class="light small" data-close>Close</button></div>
+  <div class="dialog-body">
+    <div class="message" data-message role="alert" hidden></div>
+    <form id="paymentForm" novalidate>
+      <div class="grid">
+        <label>Date<input name="paid_on" type="date"></label>
+        <label>Amount (₹)<input name="amount" inputmode="text" autocomplete="off"></label>
+        <label>Mode<select name="mode"><option>UPI</option><option>Cash</option><option>LWKS</option><option value="Cash*">Cash* (handed over)</option></select></label>
+      </div>
+      <p class="help">UPI and Cash count as paid to the Trust. LWKS is money kept with Lightworkers Brahamaputra. For money given back to the student, enter a minus amount.</p>
+      <div class="bar"><button type="submit">Save payment</button><button type="button" class="danger" id="removePayment">Remove payment</button></div>
+    </form>
+  </div>
+</dialog>
+
+<dialog id="classDialog" aria-labelledby="classTitle">
+  <div class="dialog-head"><h2 id="classTitle">New class</h2><button type="button" class="light small" data-close>Close</button></div>
+  <div class="dialog-body">
+    <div class="message" data-message role="alert" hidden></div>
+    <form id="classForm" novalidate>
+      <div class="grid">
+        <label class="full-small">Course<select name="course_id"></select></label>
+        <label>Start date<input name="start_date" type="date"></label>
+        <label>End date<input name="end_date" type="date"></label>
+        <label>Trainer<input name="trainer" maxlength="120" autocomplete="off"></label>
+        <label>Place<input name="place" maxlength="120" autocomplete="off"></label>
+      </div>
+      <div class="bar"><button type="submit">Save class</button></div>
+    </form>
+  </div>
+</dialog>
+
+<div id="toast" class="toast" popover="manual" role="status"></div>
+
+<script src="records.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" integrity="sha512-qZvrmS2ekKPF2mSznTQsxqPgnpkI4DNTlrdUmTzrDgektczlKNRRhy5X5AAOnx5S09ydFYWWNSfcEqDTTHgtNA==" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" integrity="sha512-2/YdOMV+YNpanLCF5MdQwaoFRVbTmrJ4u4EpqS/USXAQNUDgI5uwYi6J98WVtJKcfe1AbgerygzDFToxAlOGEQ==" crossorigin="anonymous"></script>
+<script src="xlsx-export.js"></script>
+<script src="class-accounts-pdf.js"></script>
+<script src="class-accounts-page.js"></script>
+<script src="sign-in-status.js"></script>
+</body>
+</html>

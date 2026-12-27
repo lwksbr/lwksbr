@@ -1,7 +1,7 @@
 // Shows who is signed in, with a Sign in / Sign out button, inside <div data-sign-in></div>.
 // Pages can react to the result by listening for the "signinstatus" event on document:
-//   event.detail = { state: 'in' | 'out' | 'error', email, isAdmin, error }
-// Who is an admin is decided by the server (functions/_admin.js), from the Cloudflare sign-in.
+//   event.detail = { state: 'in' | 'out' | 'error', email, isAdmin, canUseStudents, error }
+// Who is an admin, and who may use the student records, is decided by the server (functions/_admin.js), from the Cloudflare sign-in.
 (() => {
   'use strict';
   const holder = document.querySelector('[data-sign-in]');
@@ -47,7 +47,7 @@
       if (response.type === 'opaqueredirect' || response.status === 401) return { state: 'out' };
       const access = await response.json();
       if (!response.ok || !access.authenticated) return { state: 'error', error: access.error };
-      return { state: 'in', email: access.email, isAdmin: access.isAdmin === true };
+      return { state: 'in', email: access.email, isAdmin: access.isAdmin === true, canUseStudents: access.canUseStudents === true };
     } catch { return { state: 'error' }; }
   }
 

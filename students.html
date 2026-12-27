@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/favicon.ico" type="image/x-icon">
+<meta name="theme-color" content="#4d286c">
+<meta name="robots" content="noindex">
+<title>Students | Lightworkers Brahamaputra</title>
+<meta name="description" content="Student and class records for approved centre staff.">
+<link rel="stylesheet" href="records.css">
+</head>
+<body>
+<header class="top"><div><div data-sign-in></div><div class="eyebrow">Lightworkers Brahamaputra</div><h1>Students</h1><a class="back" href="centre-related-work-base.html">← Centre Related Work Base</a> &nbsp; <a class="back" href="students-help.html">Help guide</a></div></header>
+<main>
+  <section id="gate" class="gate" aria-live="polite"><h2 id="gateTitle">Checking sign-in…</h2><p id="gateText">Please wait.</p></section>
+
+  <div id="app" hidden>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="studentsTab" aria-controls="studentsPanel" aria-selected="true">Students</button>
+      <button type="button" role="tab" id="classesTab" aria-controls="classesPanel" aria-selected="false">Classes</button>
+    </div>
+
+    <section id="importCard" class="card" hidden>
+      <label>Import old records (admin only)<input id="importFile" type="file" accept=".json"></label>
+      <p class="help">Choose the prepared student-import.json file. It can be imported only once.</p>
+      <div class="message" data-message role="alert" hidden></div>
+      <button type="button" id="importButton">Import</button>
+    </section>
+
+    <section id="studentsPanel" role="tabpanel" aria-labelledby="studentsTab">
+      <div class="card">
+        <div class="filters">
+          <label>Search<input id="search" type="search" autocomplete="off" placeholder="Name, phone or student ID"></label>
+          <label>Has done<select id="hasDone"></select></label>
+          <label>Has not done<select id="notDone"></select></label>
+          <label>Show<select id="show"><option value="all">Everyone</option><option value="contact">Leave out DND</option><option value="dnd">Only DND</option><option value="archived">Archived</option></select></label>
+        </div>
+        <div class="bar">
+          <span id="studentCount" class="count" role="status"></span>
+          <button type="button" class="light" id="exportList">Export this list</button>
+          <button type="button" class="light" id="exportAll">Full backup to Excel</button>
+          <button type="button" id="newStudent">Add student</button>
+        </div>
+      </div>
+      <div class="card table"><table><thead><tr><th>ID</th><th>Name</th><th>Phone</th><th>Courses done</th></tr></thead><tbody id="studentRows"></tbody></table><p id="noStudents" class="empty" hidden></p></div>
+      <button type="button" class="light" id="moreStudents" hidden>Show more</button>
+    </section>
+
+    <section id="classesPanel" role="tabpanel" aria-labelledby="classesTab" hidden>
+      <div class="card">
+        <div class="filters two">
+          <label>Search<input id="classSearch" type="search" autocomplete="off" placeholder="Trainer, place, or date such as May 2026"></label>
+          <label>Course<select id="classCourse"></select></label>
+        </div>
+        <div class="bar"><span id="classCount" class="count" role="status"></span><button type="button" id="newClass">Add class</button></div>
+      </div>
+      <div class="card table"><table><thead><tr><th>Date</th><th>Course</th><th>Trainer</th><th>Place</th><th>Students</th><th>CRM</th></tr></thead><tbody id="classRows"></tbody></table><p id="noClasses" class="empty" hidden></p></div>
+    </section>
+  </div>
+</main>
+
+<dialog id="studentDialog" aria-labelledby="studentTitle">
+  <div class="dialog-head"><h2 id="studentTitle"></h2><button type="button" class="light small" data-close>Close</button></div>
+  <div class="dialog-body">
+    <div class="message" data-message role="alert" hidden></div>
+    <form id="studentForm" novalidate>
+      <div class="grid">
+        <label class="full-small">Name<input name="name" maxlength="120" autocomplete="off"></label>
+        <label>Phone<input name="phone" type="tel" maxlength="24" autocomplete="off"></label>
+        <label>Second phone<input name="phone2" type="tel" maxlength="24" autocomplete="off"></label>
+        <label>Email<input name="email" type="email" maxlength="160" autocomplete="off"></label>
+        <label>Date of birth<input name="date_of_birth" type="date"></label>
+        <label>Profession<input name="profession" maxlength="120" autocomplete="off"></label>
+        <label class="full-small">Reference of<input name="reference" maxlength="120" autocomplete="off"></label>
+        <label class="wide">Notes<textarea name="notes" maxlength="1000"></textarea></label>
+        <label class="check wide"><input name="dnd" type="checkbox">Do not disturb (DND): do not call or message</label>
+      </div>
+      <div class="bar"><button type="submit">Save student</button><button type="button" class="light" id="archiveStudent"></button></div>
+    </form>
+    <div id="studentMore">
+      <h3>Courses</h3>
+      <div class="records" id="studentCourses"></div>
+      <div class="inline" id="addCourseRow" style="margin-top:12px">
+        <label>Add a course<select id="addCourseId"></select></label>
+        <label>Class<select id="addClassId"></select></label>
+        <button type="button" class="light" id="addCourseButton">Add course</button>
+      </div>
+      <h3>Change history</h3>
+      <button type="button" class="light small" id="historyButton">Show changes</button>
+      <ul class="history" id="history"></ul>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="classDialog" aria-labelledby="classTitle">
+  <div class="dialog-head"><h2 id="classTitle"></h2><button type="button" class="light small" data-close>Close</button></div>
+  <div class="dialog-body">
+    <div class="message" data-message role="alert" hidden></div>
+    <form id="classForm" novalidate>
+      <div class="grid">
+        <label class="full-small">Course<select name="course_id"></select></label>
+        <label>Start date<input name="start_date" type="date"></label>
+        <label>End date<input name="end_date" type="date"></label>
+        <label>Trainer<input name="trainer" maxlength="120" list="trainers" autocomplete="off"></label>
+        <label>Place<input name="place" maxlength="120" list="places" autocomplete="off"></label>
+        <label>CRM class date<input name="crm_date" type="date"></label>
+        <label class="wide">Notes<textarea name="notes" maxlength="1000"></textarea></label>
+      </div>
+      <datalist id="trainers"></datalist><datalist id="places"></datalist>
+      <div class="bar"><button type="submit">Save class</button><button type="button" class="danger" id="deleteClass">Delete class</button></div>
+    </form>
+    <div id="classMore">
+      <h3 id="rosterTitle"></h3>
+      <p class="help">Changes in this list are saved as soon as you make them.</p>
+      <div class="records" id="roster"></div>
+      <h3>Add students to this class</h3>
+      <label>Search saved students<input id="pickSearch" type="search" autocomplete="off" placeholder="Name or phone"></label>
+      <div class="pick" id="pickList"></div>
+      <div class="bar"><button type="button" id="addPicked" disabled>Add selected</button><button type="button" class="light" id="newForClass">Add a new student</button></div>
+    </div>
+  </div>
+</dialog>
+
+<div id="toast" class="toast" popover="manual" role="status"></div>
+
+<script src="records.js"></script>
+<script src="xlsx-export.js"></script>
+<script src="students-page.js"></script>
+<script src="sign-in-status.js"></script>
+</body>
+</html>
