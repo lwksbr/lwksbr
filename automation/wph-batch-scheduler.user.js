@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WPHF Batch Scheduler (Instructor)
 // @namespace    lwksbr.batch-automation
-// @version      1.7.0
+// @version      1.8.0
 // @description  Takes the batch details from the Batch Scheduler web page and schedules an instructor batch on the Organiser Portal step by step: login, create batch, venue, registration end times, control switches.
 // @match        https://organisers.worldpranichealing.com/*
 // @match        *://*/batch-scheduler*
@@ -528,7 +528,21 @@
     await sleep(1500 + Math.round(Math.random() * 500)); // let the table refresh
   }
 
-  const WHATSAPP_PREFIX = 'https://api.whatsapp.com/send?phone=917578039696&text=Hello%0ANew%20class%20link%20is%0A%0Ahttps%3A%2F%2Fmcks.ph%2F';
+  const WHATSAPP_URL = 'https://api.whatsapp.com/send?phone=917578039696&text=';
+
+  /** The WhatsApp message: class name, dates as dd-Mmm-yy, and the class link. */
+  function whatsAppMessage(s, code) {
+    const d = resolveDates(s);
+    const short = (x) => `${pad(x.getDate())}-${MONTHS[x.getMonth()]}-${pad(x.getFullYear() % 100)}`;
+    return [
+      s.course,
+      `${short(d.from)} to ${short(d.to)}`,
+      '',
+      `https://mcks.ph/${code}`,
+      '',
+      'Copy this link and share it anywhere.',
+    ].join('\n');
+  }
 
   /** Click the “Click To Copy” icon next to Public Link and catch the text it copies. */
   async function copyPublicLink() {
@@ -602,13 +616,13 @@
     return '';
   }
 
-  async function sendWhatsAppLink() {
+  async function sendWhatsAppLink(s) {
     log('Copying the class link…');
     const link = await copyPublicLink();
     if (!link) throw new Error('Could not read the copied link. Click the copy icon by hand and send it on WhatsApp.');
     const code = link.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop();
     if (!code) throw new Error('Copied link has no code after the last “/”: ' + link);
-    const url = WHATSAPP_PREFIX + encodeURIComponent(code);
+    const url = WHATSAPP_URL + encodeURIComponent(whatsAppMessage(s, code));
     log(`Link: ${link} → code ${code}. Opening WhatsApp in a new tab…`);
     finishing = true;              // this tab change is ours: do not treat it as leaving the job
     if (typeof GM_openInTab === 'function') GM_openInTab(url, { active: true, insert: true });
@@ -885,7 +899,7 @@
     if (clickVisibleButton('Update')) { log('Control updated.'); await sleep(1500); }
 
     // ---------------- Share link → WhatsApp
-    await sendWhatsAppLink();
+    await sendWhatsAppLink(s);
   }
 
   /* ------------------------------------------------------------------ *

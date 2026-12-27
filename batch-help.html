@@ -101,7 +101,7 @@
         <li>Registration: Offline Registration End = To date 11:59 PM, Online Registration End = From date 09:00 AM → Update. (Dates go through the portal's calendar/clock picker and are confirmed with its OK button.)</li>
         <li>Fees (Accounting): with the pen (edit) button and <strong>Update Slab</strong>, edits row 2 of Fresher and of Reviewer first (Start = To date 12:00 AM, End = To date 11:59 PM), then row 1 of each (End = To date − 1, 11:59 PM; Start unchanged). Fees Amount and Minimum Registration Amount come from the form: <strong>Class fee</strong> (default 7500) for Fresher row 1, <strong>Late reg. fee</strong> (default 8500) for Fresher row 2, <strong>Reviewer fee</strong> (default 2000) for both Reviewer rows.</li>
         <li>Control: turns every switch on.</li>
-        <li>Scrolls up, clicks the copy icon next to <strong>Public Link</strong>, takes the code after the last “/” of the copied link, and opens WhatsApp in a new tab with <code style="white-space:normal;word-break:break-all">https://api.whatsapp.com/send?phone=917578039696&amp;text=Hello…https://mcks.ph/&lt;code&gt;</code>.</li>
+        <li>Scrolls up, clicks the copy icon next to <strong>Public Link</strong>, takes the code after the last “/” of the copied link, and opens WhatsApp in a new tab with a message to +91 75780 39696 holding the class name, the dates and the link <code>https://mcks.ph/&lt;code&gt;</code>. You press send.</li>
       </ol>
       <p>Progress is shown in the log box. <strong>Stop</strong> halts it at any time.</p>
       <div class="warn"><strong>Keep the portal tab in front until it says All done.</strong> The job ends if you switch to another tab, minimise the window or close the portal; it does not continue by itself later. Press <strong>▶ Continue</strong> to begin again with the same details (on the batch's own page it carries on with that batch). Login is tried once: if it fails, the job stops. If a fee row is missing, the job stops with ❌ instead of finishing.</div>
@@ -232,10 +232,8 @@
       <ol>
         <li>Scroll to the top of the batch page and click the copy icon next to <strong>Public Link</strong> (it shows <em>Click To Copy</em>).</li>
         <li>Paste it somewhere to see it. It looks like <span class="val">https://mcks.ph/Ab12Cd</span>. The code is everything after the last “/”: here <span class="val">Ab12Cd</span>.</li>
-        <li>Send this WhatsApp message to <strong>+91 75780 39696</strong>, with your own code at the end:
-          <div class="example">Hello<br>New class link is<br><br>https://mcks.ph/Ab12Cd</div>
-          Or open this address in the browser, replacing <span class="val">Ab12Cd</span> with your code:<br>
-          <code style="white-space:normal;word-break:break-all">https://api.whatsapp.com/send?phone=917578039696&amp;text=Hello%0ANew%20class%20link%20is%0A%0Ahttps%3A%2F%2Fmcks.ph%2FAb12Cd</code>
+        <li>Send this WhatsApp message to <strong>+91 75780 39696</strong>, with your own class name and link:
+          <div class="example">Basic Pranic Healing<br><span data-v="fromShort"></span> to <span data-v="toShort"></span><br><br>https://mcks.ph/Ab12Cd<br><br>Copy this link and share it anywhere.</div>
         </li>
       </ol>
     </details>
@@ -260,13 +258,14 @@
     const toISO=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
     const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x;};
     const nice=d=>`${pad(d.getDate())} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+    const short=d=>`${pad(d.getDate())}-${MONTHS[d.getMonth()]}-${pad(d.getFullYear()%100)}`;
     const slash=d=>`${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()}`;
     const mFrom=document.getElementById('mFrom'),mTo=document.getElementById('mTo'),warn=document.getElementById('dateWarn');
     let toTouched=false;
     function render(){
       if(!mFrom.value||!mTo.value)return;
       const from=parseISO(mFrom.value),to=parseISO(mTo.value),before=addDays(to,-1);
-      const v={fromNice:nice(from),toNice:nice(to),fromSlash:slash(from),toSlash:slash(to),
+      const v={fromShort:short(from),toShort:short(to),fromNice:nice(from),toNice:nice(to),fromSlash:slash(from),toSlash:slash(to),
         fromDay:String(from.getDate()),toDay:String(to.getDate()),beforeToDay:String(before.getDate()),
         offline:`${nice(to)} 11:59 PM`,online:`${nice(from)} 09:00 AM`,
         row2Start:`${nice(to)} 12:00 AM`,row2End:`${nice(to)} 11:59 PM`,row1End:`${nice(before)} 11:59 PM`};

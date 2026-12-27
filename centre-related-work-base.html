@@ -175,6 +175,21 @@
 			</nav>
 		</section>
 
+		<section class="tool-card" id="attendanceCard" hidden>
+			<span class="icon" aria-hidden="true">
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+					<rect x="3" y="5" width="18" height="16" rx="2"></rect>
+					<path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4"></path>
+				</svg>
+			</span>
+			<h2>Attendance Format PDF Generator</h2>
+			<p>Create blank monthly attendance sheets for staff or healers, ready to print and sign.</p>
+			<nav class="healing-actions" aria-label="Attendance tools">
+				<a href="attendance_pdf_generator.html">Open attendance tool →</a>
+				<a href="salary-slip-help.html#attendance">Read the help guide →</a>
+			</nav>
+		</section>
+
         <a class="tool-card" href="centre-payment-details.html">
           <span class="icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -211,7 +226,7 @@
   </footer>
   <script>
     document.addEventListener('signinstatus', (event) => {
-      document.getElementById('salaryCard').hidden = event.detail.isAdmin !== true;
+      for (const id of ['salaryCard', 'attendanceCard']) document.getElementById(id).hidden = event.detail.isAdmin !== true;
     });
   </script>
   <script src="sign-in-status.js"></script>

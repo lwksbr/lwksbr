@@ -27,7 +27,7 @@
 <thead><tr><th>Employee name</th><th>Basic salary (Rs.)</th><th>Absents incl. centre closed</th><th>Advance (Rs.) <span class="required">*</span></th><th>Overtime (Rs.)</th><th>Exhibitions, etc.</th><th>Paid leaves</th><th class="right">Net pay</th><th><span class="sr-only">Remove</span></th></tr></thead>
 <tbody id="rows"></tbody></table></div>
 <p class="help">Enter 0 in Advance if none was taken. Advance is subtracted from net pay and overtime is added. Fill Exhibitions or Paid leaves in a row only when that employee differs from the month details above.</p>
-<div class="actions"><button type="button" class="secondary" id="addRow">+ Add row</button><button type="button" class="primary" id="pdfBtn">Create &amp; download PDF</button></div>
+<div class="actions"><button type="button" class="secondary" id="addRow">+ Add row</button><button type="button" class="secondary" id="showNames">Show attendance names</button><button type="button" class="primary" id="pdfBtn">Create &amp; download PDF</button></div>
 <div class="status error hidden" id="formError" role="alert"></div>
 </section>
 
@@ -43,6 +43,13 @@
 <div class="footer">PDFs are generated in your browser. Only names and basic salaries are sent to your Google Sheet.</div>
 </div>
 </main>
+<dialog class="names-dialog" id="namesDialog" aria-labelledby="namesTitle">
+<h2 id="namesTitle">Names in the attendance sheet</h2>
+<p class="help" id="namesStatus" aria-live="polite"></p>
+<div id="namesList"></div>
+<p class="help">This list is only for reference. Nothing is added to the salary slips.</p>
+<form method="dialog" class="actions"><button class="secondary">Close</button></form>
+</dialog>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
 'use strict';
@@ -152,7 +159,7 @@ async function callSheet(action,data={}){
   const response=await fetch(state.connection.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:state.connection.key,action,...data}),signal:AbortSignal.timeout(30000)});
   const result=await response.json();
   if(!result.ok&&!result.conflict){const error=new Error(result.error||'The Google Sheet refused the request.');error.fromSheet=true;throw error}
-  result.employees=result.employees.map(e=>({name:properCase(e.name),salary:e.salary===''?'':Number(e.salary)}));
+  if(result.employees)result.employees=result.employees.map(e=>({name:properCase(e.name),salary:e.salary===''?'':Number(e.salary)}));
   return result;
 }
 // Takes the sheet's list, keeping this month's figures for everyone who is still on it.
@@ -206,6 +213,38 @@ $('reloadSheet').addEventListener('click',()=>sync());
 $('useSheet').addEventListener('click',()=>sync('sheet'));
 $('usePage').addEventListener('click',()=>sync('page'));
 window.addEventListener('online',()=>sync());
+
+/* ---------- Attendance names ----------
+   Shows who is on the attendance page. Read only: the employee list is never changed from here. */
+function showNames(groups){
+  const onPage=new Set(state.employees.map(e=>properCase(e.name)));
+  $('namesList').replaceChildren(...groups.flatMap(([title,names])=>{
+    const heading=document.createElement('h3'),list=document.createElement('ul');heading.textContent=`${title} (${names.length})`;
+    list.append(...names.map(name=>{
+      const item=document.createElement('li'),label=document.createElement('span'),here=onPage.has(name),mark=document.createElement('small');
+      label.textContent=name;mark.textContent=here?'On this page':'Not on this page';mark.className=here?'':'missing';item.append(label,mark);return item;
+    }));
+    return [heading,list];
+  }));
+}
+function browserNames(){
+  let healers=[];try{healers=JSON.parse(localStorage.getItem('lwAttendanceV1')||'{}').healers||[]}catch(e){console.warn(e)}
+  return [['Staff',state.employees.map(e=>properCase(e.name)).filter(Boolean)],['Healers',healers]];
+}
+let namesTurn=0;
+$('showNames').addEventListener('click',async()=>{
+  const turn=++namesTurn,status=$('namesStatus');$('namesList').replaceChildren();$('namesDialog').showModal();
+  if(!state.connection){status.textContent='No Google Sheet is connected. These names are saved in this browser.';showNames(browserNames());return}
+  status.textContent='Reading names from the Google Sheet…';
+  try{
+    const result=await callSheet('names');if(turn!==namesTurn)return;
+    status.textContent='';showNames([['Staff',result.staff.map(properCase)],['Healers',result.healers.map(properCase)]]);
+  }catch(e){
+    if(turn!==namesTurn)return;console.warn('Attendance names could not be read.',e);
+    status.textContent=(e.message==='Unknown request.'?'The script in the Google Sheet is an older version. Update it using the steps in the help page.':e.fromSheet?e.message:'The Google Sheet could not be reached.')+' These names are saved in this browser.';
+    showNames(browserNames());
+  }
+});
 
 /* ---------- PDF ---------- */
 function validate(){

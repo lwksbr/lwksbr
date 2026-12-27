@@ -1,9 +1,12 @@
-// Links the salary slip page (salary_slip_pdf_generator.html) to a Google Sheet.
+// Links the salary slip page (salary_slip_pdf_generator.html) and the attendance page
+// (attendance_pdf_generator.html) to a Google Sheet.
 // Paste this into Extensions > Apps Script of that sheet. The steps are in salary-slip-help.html.
-// The page reads and writes columns A and B of the "Employees" tab.
+// The salary slip page reads and writes columns A and B of the "Employees" tab.
+// The attendance page only reads those names, and keeps the healers in column A of the "Healers" tab.
 
 const TAB_NAME = 'Employees';
 const HEADERS = ['Employee Name', 'Basic Salary'];
+const HEALERS_TAB_NAME = 'Healers';
 
 /** Run this once from the editor. It prepares the tab and shows the access key in the log. */
 function setup() {
@@ -12,6 +15,7 @@ function setup() {
   sheet.getRange(1, 1, 1, 2).setValues([HEADERS]).setFontWeight('bold');
   sheet.setFrozenRows(1);
   sheet.setColumnWidth(1, 240);
+  healersSheet(book);
 
   const properties = PropertiesService.getScriptProperties();
   let key = properties.getProperty('ACCESS_KEY');
@@ -31,8 +35,15 @@ function doPost(e) {
     if (request.key !== key) return reply({ ok: false, error: 'The access key is not correct.' });
 
     lock.waitLock(20000);
-    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(TAB_NAME);
+    const book = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = book.getSheetByName(TAB_NAME);
     if (!sheet) return reply({ ok: false, error: 'The "' + TAB_NAME + '" tab is missing from the Google Sheet.' });
+
+    if (request.action === 'changeHealers') changeHealers(healersSheet(book), request.add, request.remove);
+    if (request.action === 'names' || request.action === 'changeHealers') {
+      const staff = readEmployees(sheet).map((employee) => employee.name);
+      return reply({ ok: true, staff: staff, healers: readHealers(healersSheet(book)) });
+    }
 
     const current = readEmployees(sheet);
     if (request.action === 'read') return reply({ ok: true, employees: current });
@@ -56,13 +67,55 @@ function doPost(e) {
 /** Puts names typed directly into the sheet in Proper Case. */
 function onEdit(e) {
   const range = e.range;
-  if (range.getSheet().getName() !== TAB_NAME || range.getColumn() !== 1) return;
+  if (![TAB_NAME, HEALERS_TAB_NAME].includes(range.getSheet().getName()) || range.getColumn() !== 1) return;
   for (let i = 1; i <= range.getNumRows(); i++) {
     const cell = range.getCell(i, 1);
     if (cell.getRow() === 1 || cell.getFormula()) continue;
     const name = properCase(cell.getValue());
     if (name !== cell.getValue()) cell.setValue(name);
   }
+}
+
+/** The Healers tab, created the first time it is needed. */
+function healersSheet(book) {
+  let sheet = book.getSheetByName(HEALERS_TAB_NAME);
+  if (!sheet) {
+    sheet = book.insertSheet(HEALERS_TAB_NAME);
+    sheet.getRange(1, 1).setValue('Healer Name').setFontWeight('bold');
+    sheet.setFrozenRows(1);
+    sheet.setColumnWidth(1, 240);
+  }
+  return sheet;
+}
+
+/** Column A below the heading, one entry per row, including blank rows. */
+function healerRows(sheet) {
+  const last = sheet.getLastRow();
+  if (last < 2) return [];
+  return sheet.getRange(2, 1, last - 1, 1).getValues().map(([name]) => properCase(name));
+}
+
+function readHealers(sheet) {
+  return [...new Set(healerRows(sheet).filter((name) => name))];
+}
+
+/** Adds and removes single names, so that other rows and columns of the tab stay as they are. */
+function changeHealers(sheet, add, remove) {
+  if (!Array.isArray(add) || !Array.isArray(remove) || add.length > 500) throw new Error('The healers list is not valid.');
+  const adding = [...new Set(add.map(properCase))];
+  const removing = remove.map(properCase);
+  // Starting with a letter also stops a name from being read as a formula.
+  if (adding.some((name) => !/^\p{L}/u.test(name) || name.length > 100)) throw new Error('A healer\u2019s name is not valid.');
+
+  const rows = healerRows(sheet);
+  for (let i = rows.length - 1; i >= 0; i--) {
+    if (!rows[i] || !removing.includes(rows[i])) continue;
+    // Google Sheets does not allow the only row below the heading to be deleted.
+    if (sheet.getMaxRows() > 2) sheet.deleteRow(i + 2);
+    else sheet.getRange(i + 2, 1).clearContent();
+  }
+  const present = readHealers(sheet);
+  adding.filter((name) => !present.includes(name)).forEach((name) => sheet.appendRow([name]));
 }
 
 function readEmployees(sheet) {

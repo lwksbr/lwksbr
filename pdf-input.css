@@ -72,3 +72,15 @@ input[aria-invalid="true"]{border-color:var(--danger);background:#fff0f2}
 #formError{white-space:pre-line}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media(max-width:720px){.salary-connect{grid-template-columns:1fr}}
+
+/* Popup with the attendance names */
+.names-dialog{width:min(420px,calc(100vw - 32px));max-height:80vh;overflow:auto;border:1px solid var(--line);border-radius:16px;padding:20px;color:var(--ink);box-shadow:0 12px 40px #30263a40}.names-dialog::backdrop{background:#30263a80}
+.names-dialog h2{margin:0;color:var(--deep);font-size:19px}.names-dialog h3{margin:14px 0 4px;color:var(--deep);font-size:15px}.names-dialog ul{list-style:none;margin:0;padding:0}.names-dialog li{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}.names-dialog small{flex:none;color:var(--muted)}.names-dialog small.missing{color:var(--danger);font-weight:650}
+
+
+/* ===== attendance_pdf_generator.html ===== */
+.attendance-groups{grid-template-columns:repeat(2,minmax(0,1fr))}.attendance-options{margin-top:14px}
+.check{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:500;cursor:pointer}.check input{width:18px;height:18px;flex:none;margin:0;accent-color:var(--deep)}
+.name-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;margin:12px 0}.name-list .no-data{grid-column:1/-1}
+.name-row{display:flex;align-items:center;gap:8px;min-width:0;border:1px solid var(--line);border-radius:9px;padding:6px 8px 6px 12px;min-height:46px}.name-row .check{flex:1;min-width:0;overflow-wrap:anywhere}.name-row button{padding:4px 11px}
+.healer-add{display:flex;align-items:flex-end;gap:10px;max-width:520px;margin-top:10px}.healer-add .field{flex:1}

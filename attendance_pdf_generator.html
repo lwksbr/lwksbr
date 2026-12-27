@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head><link rel="icon" href="/favicon.ico" type="image/x-icon">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Attendance Format PDF Generator | Lightworkers Brahamaputra</title>
+<meta name="description" content="Create blank monthly attendance sheets for staff and healers as a PDF.">
+<link rel="stylesheet" href="pdf-input.css">
+</head>
+<body>
+<header class="top salary-top"><div class="top-inner"><div data-sign-in></div><div class="eyebrow">Monthly attendance</div><h1>LIGHTWORKERS BRAHAMAPUTRA</h1><p>Attendance Format PDF Generator</p></div></header>
+<main class="wrap">
+<section class="card" id="accessGate" aria-live="polite"><h2 id="gateTitle">Checking sign-in…</h2><p id="gateText">Please wait.</p></section>
+<div class="hidden" id="protectedContent">
+<section class="card"><h2>Attendance sheet for</h2>
+<div class="radio-grid attendance-groups" role="radiogroup" aria-label="Attendance sheet for">
+<label class="radio-card"><input type="radio" name="group" value="staff" checked><span><strong>Staff</strong><small>Names from the salary slip employee list</small></span></label>
+<label class="radio-card"><input type="radio" name="group" value="healers"><span><strong>Healers</strong><small>Names from the separate healers list</small></span></label>
+</div>
+<div class="grid attendance-options">
+<div class="field"><label for="month">Month and year</label><input type="month" id="month" required></div>
+<div class="field"><label for="perPage">People on each page (at most)</label><select id="perPage"><option value="1">1</option><option value="2">2</option><option value="3" selected>3</option></select></div>
+</div></section>
+
+<section class="card"><h2 id="listTitle">Staff</h2>
+<div class="help" id="syncStatus" aria-live="polite"></div>
+<div class="name-list" id="names"></div>
+<p class="help" id="staffHelp">Untick anyone who should not be on this PDF. To add, rename or remove staff, use the <a href="salary_slip_pdf_generator.html">salary slip page</a>.</p>
+<form class="hidden" id="healerForm"><p class="help">Untick anyone who should not be on this PDF. × removes the healer from the saved list.</p>
+<div class="healer-add"><div class="field"><label for="healerName">New healer’s name</label><input id="healerName" type="text" maxlength="100" autocomplete="off"></div><button type="submit" class="secondary" id="addHealer">Add healer</button></div></form>
+<div class="actions"><button type="button" class="secondary" id="reload">Refresh names</button></div>
+</section>
+
+<section class="card"><h2>PDF</h2>
+<label class="check"><input type="checkbox" id="remarks"> Add a “Remark for late arrival” page at the end</label>
+<p class="help" id="pageCount"></p>
+<div class="actions"><button type="button" class="primary" id="pdfBtn">Create &amp; download PDF</button></div>
+<div class="status error hidden" id="formError" role="alert"></div>
+</section>
+<div class="footer">PDFs are generated in your browser. Healers’ names are saved in the same Google Sheet as the salary slip list, in the “Healers” tab.</div>
+</div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), STORAGE='lwAttendanceV1', SALARY_STORAGE='lwSalarySlipsV1';
+const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+/* ---------- Saved data ----------
+   healers: the names as last seen in the sheet, or the only copy when no sheet is connected.
+   skipped: names left unticked. syncedUrl: the sheet that already has every healer listed here.
+   The Google Sheet connection and the staff names belong to the salary slip page and are only read. */
+let state={healers:[],skipped:{staff:[],healers:[]},syncedUrl:null};
+try{state={...state,...JSON.parse(localStorage.getItem(STORAGE)||'{}')}}catch(e){console.warn('Saved attendance data could not be read.',e)}
+function save(){try{localStorage.setItem(STORAGE,JSON.stringify(state));return true}catch(e){console.warn(e);return false}}
+function salaryData(){try{return JSON.parse(localStorage.getItem(SALARY_STORAGE)||'{}')||{}}catch{return {}}}
+
+// Same rule as the salary slip page and the sheet's script.
+const properCase=s=>String(s||'').trim().replace(/\s+/g,' ').toLowerCase().replace(/(^|[\s\-.'’(])(\p{L})/gu,(m,before,letter)=>before+letter.toUpperCase());
+const group=()=>document.querySelector('[name=group]:checked').value;
+let staff=[],scriptOutdated=false,busy=false;
+const people=()=>group()==='staff'?staff:state.healers;
+const chosen=()=>people().filter(name=>!state.skipped[group()].includes(name));
+
+/* ---------- Page ---------- */
+function setStatus(text,bad=false){$('syncStatus').textContent=text;$('syncStatus').className=bad?'status error':'help'}
+function showError(text){$('formError').textContent=text;$('formError').classList.toggle('hidden',!text)}
+function setBusy(on){busy=on;$('reload').disabled=$('addHealer').disabled=on;document.querySelectorAll('#names button').forEach(b=>b.disabled=on)}
+function render(){
+  const healers=group()==='healers',list=people();
+  $('listTitle').textContent=healers?'Healers':'Staff';
+  $('healerForm').classList.toggle('hidden',!healers);$('staffHelp').classList.toggle('hidden',healers);
+  $('names').replaceChildren(...list.map(name=>{
+    const row=document.createElement('div'),label=document.createElement('label'),box=document.createElement('input');
+    row.className='name-row';label.className='check';box.type='checkbox';box.value=name;box.checked=!state.skipped[group()].includes(name);
+    label.append(box,name);row.append(label);
+    if(healers){const remove=document.createElement('button');remove.type='button';remove.className='danger';remove.textContent='×';remove.dataset.name=name;remove.disabled=busy;remove.setAttribute('aria-label',`Remove ${name}`);row.append(remove)}
+    return row;
+  }));
+  if(!list.length){const empty=document.createElement('div');empty.className='no-data';empty.textContent=healers?'No healers yet. Add the first name below.':'No staff names yet. Add them on the salary slip page.';$('names').append(empty)}
+  showPageCount();
+}
+function pages(){
+  // Spread people evenly, so that four people become 2 + 2 instead of 3 + 1.
+  const list=chosen(),count=Math.ceil(list.length/$('perPage').value),result=[];
+  for(let i=0,start=0;i<count;i++){const size=Math.ceil((list.length-start)/(count-i));result.push(list.slice(start,start+size));start+=size}
+  return result;
+}
+function showPageCount(){const n=chosen().length,p=pages().length;$('pageCount').textContent=n?`${n} ${n===1?'person':'people'} on ${p} ${p===1?'page':'pages'}. Each page has the whole month.`:'Nobody is ticked.'}
+
+document.querySelectorAll('[name=group]').forEach(r=>r.addEventListener('change',()=>{showError('');render()}));
+$('perPage').addEventListener('change',showPageCount);
+$('names').addEventListener('change',ev=>{
+  const skipped=state.skipped[group()].filter(name=>name!==ev.target.value);
+  if(!ev.target.checked)skipped.push(ev.target.value);
+  state.skipped[group()]=skipped;save();showError('');showPageCount();
+});
+
+/* ---------- Google Sheet ---------- */
+async function callSheet(connection,action,data={}){
+  // text/plain keeps this a simple request; Apps Script cannot answer a CORS preflight.
+  const response=await fetch(connection.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:connection.key,action,...data}),signal:AbortSignal.timeout(30000)});
+  const result=await response.json();
+  if(!result.ok){const error=new Error(result.error||'The Google Sheet refused the request.');error.fromSheet=true;error.outdated=result.error==='Unknown request.';throw error}
+  return result;
+}
+function adoptHealers(names,url){state.healers=names.map(properCase);state.syncedUrl=url;save()}
+const reason=e=>e.fromSheet?e.message:'The Google Sheet could not be reached.';
+
+async function load(){
+  if(busy)return;
+  const salary=salaryData(),connection=salary.connection;
+  staff=(salary.employees||[]).map(e=>properCase(e.name)).filter(Boolean);scriptOutdated=false;render();
+  if(!connection){setStatus('No Google Sheet is connected, so names are saved in this browser only. Connect it on the salary slip page.');return}
+  setBusy(true);setStatus('Reading names from the Google Sheet…');
+  try{
+    let result=await callSheet(connection,'names');
+    // Healers added in this browser while no sheet was connected still have to be sent.
+    if(state.syncedUrl!==connection.url&&state.healers.some(name=>!result.healers.includes(name)))result={...result,...await callSheet(connection,'changeHealers',{add:state.healers,remove:[]})};
+    staff=result.staff.map(properCase);adoptHealers(result.healers,connection.url);
+    setStatus('Names are up to date with the Google Sheet.');
+  }catch(e){
+    console.warn('Names could not be read.',e);scriptOutdated=!!e.outdated;
+    setStatus(scriptOutdated?'The script in the Google Sheet is an older version, so healers are saved in this browser only. Update it using the steps in the salary slip help page.':reason(e)+' The names last saved in this browser are being shown.',true);
+  }finally{setBusy(false);render()}
+}
+// Returns true once the change is saved, in the sheet when there is one.
+async function changeHealers(change){
+  if(busy)return false;
+  const connection=salaryData().connection;
+  if(!connection||scriptOutdated){
+    state.healers=[...state.healers.filter(name=>!change.remove.includes(name)),...change.add];state.syncedUrl=null;
+    if(!save())setStatus('This browser could not save the list. It will be lost when the page is closed.',true);
+    render();return true;
+  }
+  setBusy(true);setStatus('Saving to the Google Sheet…');
+  try{
+    // Until this sheet has the names saved in this browser, send them along.
+    const add=state.syncedUrl===connection.url?change.add:[...state.healers.filter(name=>!change.remove.includes(name)),...change.add];
+    adoptHealers((await callSheet(connection,'changeHealers',{add,remove:change.remove})).healers,connection.url);
+    setStatus('Saved in the Google Sheet.');return true;
+  }catch(e){console.warn('Healers could not be saved.',e);setStatus(reason(e)+' The change was not saved. Please try again.',true);return false}
+  finally{setBusy(false);render()}
+}
+$('healerForm').addEventListener('submit',async ev=>{
+  ev.preventDefault();const input=$('healerName'),name=properCase(input.value);
+  if(!/^\p{L}/u.test(name)){setStatus('Enter a name that starts with a letter.',true);input.focus();return}
+  if(state.healers.includes(name)){setStatus(`${name} is already in the list.`,true);input.focus();return}
+  if(await changeHealers({add:[name],remove:[]}))input.value='';
+  input.focus();
+});
+$('names').addEventListener('click',ev=>{
+  const name=ev.target.closest('button')?.dataset.name;if(!name)return;
+  if(confirm(`Remove ${name} from the healers list?${salaryData().connection&&!scriptOutdated?' The name will also be removed from the Google Sheet.':''}`))changeHealers({add:[],remove:[name]});
+});
+$('reload').addEventListener('click',load);
+
+/* ---------- PDF ----------
+   Same layout as the centre's Excel format: Date, then IN / OUT / SIGN for each person. */
+function monthInfo(){const m=/^(\d{4})-(\d{2})$/.exec($('month').value);return m&&{year:+m[1],index:+m[2]-1,days:new Date(+m[1],+m[2],0).getDate(),name:MONTHS[+m[2]-1]}}
+const MARGIN=10;
+function tools(doc){
+  doc.setDrawColor(0);doc.setTextColor(0);
+  const box=(x,y,w,h,thick)=>{doc.setLineWidth(thick?.5:.2);doc.rect(x,y,w,h)};
+  const text=(value,x,y,w,h,size,bold=true)=>{
+    doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);
+    while(doc.getTextWidth(value)>w-2&&size>5)doc.setFontSize(size-=.25);
+    doc.text(value,x+w/2,y+h/2,{align:'center',baseline:'middle'});
+  };
+  return {box,text};
+}
+function drawAttendance(doc,names,info){
+  const {box,text}=tools(doc),width=210-2*MARGIN,height=297-2*MARGIN,dateWidth=28,titleHeight=10,headHeight=8;
+  const personWidth=(width-dateWidth)/names.length,cell=personWidth/3,rowHeight=(height-2*titleHeight-2*headHeight)/info.days;
+  const suffix=`-${info.name.slice(0,3)}-${String(info.year).slice(2)}`;
+  let y=MARGIN;
+  text('LIGHTWORKERS BRAHAMAPUTRA',MARGIN,y,width,titleHeight,17);box(MARGIN,y,width,titleHeight);y+=titleHeight;
+  text(`ATTENDANCE SHEET FOR THE MONTH OF ${info.name.toUpperCase()} ${info.year}`,MARGIN,y,width,titleHeight,14);box(MARGIN,y,width,titleHeight);y+=titleHeight;
+  const top=y;
+  text('Date',MARGIN,y,dateWidth,2*headHeight,13);box(MARGIN,y,dateWidth,2*headHeight);
+  names.forEach((name,i)=>{
+    const x=MARGIN+dateWidth+i*personWidth;
+    text(name.toUpperCase(),x,y,personWidth,headHeight,13);box(x,y,personWidth,headHeight);
+    ['IN','OUT','SIGN'].forEach((label,c)=>{text(label,x+c*cell,y+headHeight,cell,headHeight,11);box(x+c*cell,y+headHeight,cell,headHeight)});
+  });
+  y+=2*headHeight;
+  for(let day=1;day<=info.days;day++,y+=rowHeight){
+    text(day+suffix,MARGIN,y,dateWidth,rowHeight,12);box(MARGIN,y,dateWidth,rowHeight);
+    for(let c=0;c<names.length*3;c++)box(MARGIN+dateWidth+c*cell,y,cell,rowHeight);
+  }
+  // Thicker outlines keep each person's columns apart, as in the Excel format.
+  names.forEach((name,i)=>box(MARGIN+dateWidth+i*personWidth,top,personWidth,y-top,true));
+  box(MARGIN,MARGIN,width,height,true);
+}
+function drawRemarks(doc){
+  const {box,text}=tools(doc),widths=[17,36,75,149],rowHeight=11;
+  text('REMARK FOR LATE ARRIVAL',MARGIN,MARGIN,277,12,17);box(MARGIN,MARGIN,277,12);
+  for(let row=0;row<16;row++){
+    let x=MARGIN;const y=MARGIN+12+row*rowHeight;
+    widths.forEach((w,c)=>{if(!row)text(['SL NO','DATE','NAME','REASON'][c],x,y,w,rowHeight,12);box(x,y,w,rowHeight);x+=w});
+  }
+  box(MARGIN,MARGIN,277,12+16*rowHeight,true);
+}
+$('pdfBtn').addEventListener('click',()=>{
+  showError('');const info=monthInfo(),sheets=pages();
+  if(!info){showError('Select the month and year.');$('month').focus();return}
+  if(!sheets.length){showError(people().length?'Tick at least one name.':'There are no names to print yet.');return}
+  if(!window.jspdf?.jsPDF){showError('The PDF library could not be loaded. Check your internet connection and reload the page.');return}
+  try{
+    const doc=new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true});
+    sheets.forEach((names,i)=>{if(i)doc.addPage('a4','portrait');drawAttendance(doc,names,info)});
+    if($('remarks').checked){doc.addPage('a4','landscape');drawRemarks(doc)}
+    doc.save(`LWKS ${group()==='staff'?'Staff':'Healers'} Attendance ${info.name.slice(0,3)} ${String(info.year).slice(2)}.pdf`);
+  }catch(e){console.error(e);showError('The PDF could not be created. Please try again.')}
+});
+
+/* ---------- Admin access ----------
+   Nothing is shown or read until the server confirms that the admin is signed in. */
+let started=false;
+document.addEventListener('signinstatus',ev=>{
+  const {state:signIn,isAdmin,error}=ev.detail,allowed=isAdmin===true;
+  $('accessGate').classList.toggle('hidden',allowed);$('protectedContent').classList.toggle('hidden',!allowed);
+  if(allowed){
+    if(!started){
+      started=true;
+      // Blank sheets are printed ahead, so late in the month start on the next one.
+      const d=new Date(),next=new Date(d.getFullYear(),d.getMonth()+(d.getDate()>20?1:0),1);
+      $('month').value=`${next.getFullYear()}-${String(next.getMonth()+1).padStart(2,'0')}`;load();
+    }
+    return;
+  }
+  $('gateTitle').textContent=signIn==='error'?'Sign-in could not be checked':'Contact admin for access to this page';
+  $('gateText').textContent=signIn==='in'?'The account you are signed in with does not have access.':signIn==='out'?'If you are the admin, use the Sign in button at the top right.':error||'Check your internet connection and reload the page.';
+});
+</script>
+<script src="sign-in-status.js"></script>
+</body>
+</html>
