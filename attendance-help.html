@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head><link rel="icon" href="/favicon.ico" type="image/x-icon">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#4d286c">
+  <title>Attendance Format PDF Generator Help | Lightworkers Brahamaputra</title>
+  <meta name="description" content="How to create monthly attendance sheets for staff and healers, and how the saved names work.">
+  <link rel="stylesheet" href="help.css">
+</head>
+<body>
+  <header><div><div class="eyebrow">Lightworkers Brahamaputra</div><h1>Attendance Format PDF Generator help</h1><p>How to create the monthly attendance sheets, and how the saved names work.</p></div></header>
+  <main>
+    <section class="card">
+      <h2>Make an attendance sheet</h2>
+      <ol>
+        <li>Choose <strong>Staff</strong> or <strong>Healers</strong>.</li>
+        <li>Check the <strong>Month and year</strong>. After the 20th, the page starts on the next month.</li>
+        <li>Choose how many people to print on each page, up to 3. The whole month always fits on one page.</li>
+        <li>Untick anyone who should not be on this PDF. To add someone, type the name and select <strong>Add</strong>. Names are put in Proper Case automatically.</li>
+        <li>Untick <strong>Remark for late arrival</strong> if you do not need that page.</li>
+        <li>Select <strong>Create &amp; download PDF</strong>, then print it.</li>
+      </ol>
+      <div class="actions"><a class="button" href="attendance_pdf_generator.html">Open Attendance Format PDF Generator</a></div>
+    </section>
+
+    <section class="card" id="names">
+      <h2>When names are saved or removed</h2>
+      <p>The saved list changes only when you create a PDF. Staff and healers follow the same rules.</p>
+      <ul>
+        <li><strong>New names</strong> are always added to the list.</li>
+        <li><strong>First sheet of a new month:</strong> if you untick someone, the page asks whether to remove them from the list or keep them.</li>
+        <li><strong>More sheets for the same month:</strong> unticking only leaves people off that PDF. Nobody is removed.</li>
+      </ul>
+      <div class="example"><strong>Example:</strong> The February sheet is already made and Shantanu joins in mid-February. Select <strong>Untick all</strong>, add Shantanu and create the PDF: Shantanu is added and everyone else stays. When making the April sheet, untick Shantanu and choose <strong>Remove from the list</strong>.</div>
+    </section>
+
+    <section class="card" id="storage">
+      <h2>Where names are saved</h2>
+      <table>
+        <thead><tr><th>You are</th><th>Names are saved in</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Signed in</strong></td><td>The Google Sheet, shared by everyone who can sign in. Any of them can change the lists.</td></tr>
+          <tr><td><strong>Not signed in</strong></td><td>The browser you are using. They do not appear on other computers.</td></tr>
+        </tbody>
+      </table>
+      <p>The two lists are separate. Signing in shows the Google Sheet’s names and does not copy the browser’s names into it.</p>
+      <p>In the Google Sheet, the names are in the <strong>Attendance Staff</strong> and <strong>Healers</strong> tabs. To correct a list at any other time, edit its tab. The salary slips use a different tab, so changing one does not change the other. The staff list only starts as a copy of the salary names.</p>
+    </section>
+
+    <section class="card" id="setup">
+      <h2>Link the Google Sheet (one-time setup, for the admin)</h2>
+      <p>Attendance uses the same Google Sheet and script as the salary slips. If that sheet is not set up yet, first follow the <a href="salary-slip-help.html#sheet">salary slip setup steps</a>, then start here from step 3.</p>
+      <ol>
+        <li>If the sheet was linked before the attendance page was added, update its script. Copy it with this button:
+          <div class="actions"><button type="button" class="button" id="copyScript">Copy the script</button><a class="button secondary" href="automation/salary-sheet-sync.txt" target="_blank" rel="noopener">Open it in a new tab</a></div>
+          <p class="summary-line" id="copyStatus" aria-live="polite"></p>
+          In the sheet, open <strong>Extensions → Apps Script</strong>, replace all the old code and select <strong>Save</strong>.</li>
+        <li>Select <strong>Deploy → Manage deployments → Edit</strong>, choose <strong>New version</strong> and select <strong>Deploy</strong>. The URL and access key stay the same.</li>
+        <li>In Cloudflare, open <strong>Workers &amp; Pages</strong>, this website’s project, then <strong>Settings → Variables and Secrets</strong>. For <strong>Production</strong>, add these two as type <strong>Secret</strong>:
+          <ul>
+            <li><code>ATTENDANCE_SHEET_URL</code>: the Web app URL that ends with <code>/exec</code>.</li>
+            <li><code>ATTENDANCE_SHEET_KEY</code>: the access key.</li>
+          </ul>
+        </li>
+        <li>Deploy the website again. The new values work only from the next deployment.</li>
+      </ol>
+      <div class="note">The key stays on the server and is never sent to visitors. If you ever change the access key, change it in Cloudflare too.</div>
+    </section>
+
+    <section class="card">
+      <h2>If something does not work</h2>
+      <ul>
+        <li><strong>The names list is not linked to the website yet:</strong> complete steps 3 and 4 of the setup above.</li>
+        <li><strong>The script in the Google Sheet is an older version:</strong> complete steps 1 and 2 of the setup above.</li>
+        <li><strong>The access key is not correct:</strong> check <code>ATTENDANCE_SHEET_KEY</code> in Cloudflare, then deploy again.</li>
+        <li><strong>The Google Sheet could not be reached:</strong> check your internet connection and select <strong>Refresh names</strong>. Until it works, the page uses the names saved in your browser.</li>
+        <li><strong>The PDF does not download:</strong> check your internet connection, allow downloads for the site and try again.</li>
+      </ul>
+      <div class="actions"><a class="button secondary" href="centre-related-work-base.html">Back to Centre Related Work Base</a></div>
+    </section>
+  </main>
+  <footer>Lightworkers Brahamaputra</footer>
+  <script>
+    document.getElementById('copyScript').addEventListener('click', async () => {
+      const status = document.getElementById('copyStatus');
+      try {
+        const response = await fetch('automation/salary-sheet-sync.txt');
+        const script = await response.text();
+        // A sign-in page or error page must not be copied as if it were the script.
+        if (!response.ok || !script.includes('function setup()')) throw new Error('Script not available');
+        await navigator.clipboard.writeText(script);
+        status.textContent = 'Script copied. Paste it into Apps Script.';
+      } catch (error) {
+        console.warn(error);
+        status.textContent = 'The script could not be copied. Open it in a new tab instead, then select everything and copy it.';
+      }
+    });
+  </script>
+</body>
+</html>

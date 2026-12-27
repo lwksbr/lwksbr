@@ -227,22 +227,17 @@ function showNames(groups){
     return [heading,list];
   }));
 }
-function browserNames(){
-  let healers=[];try{healers=JSON.parse(localStorage.getItem('lwAttendanceV1')||'{}').healers||[]}catch(e){console.warn(e)}
-  return [['Staff',state.employees.map(e=>properCase(e.name)).filter(Boolean)],['Healers',healers]];
-}
 let namesTurn=0;
 $('showNames').addEventListener('click',async()=>{
   const turn=++namesTurn,status=$('namesStatus');$('namesList').replaceChildren();$('namesDialog').showModal();
-  if(!state.connection){status.textContent='No Google Sheet is connected. These names are saved in this browser.';showNames(browserNames());return}
+  if(!state.connection){status.textContent='Connect the Google Sheet below to see the attendance names.';return}
   status.textContent='Reading names from the Google Sheet…';
   try{
-    const result=await callSheet('names');if(turn!==namesTurn)return;
+    const result=await callSheet('attendance');if(turn!==namesTurn)return;
     status.textContent='';showNames([['Staff',result.staff.map(properCase)],['Healers',result.healers.map(properCase)]]);
   }catch(e){
     if(turn!==namesTurn)return;console.warn('Attendance names could not be read.',e);
-    status.textContent=(e.message==='Unknown request.'?'The script in the Google Sheet is an older version. Update it using the steps in the help page.':e.fromSheet?e.message:'The Google Sheet could not be reached.')+' These names are saved in this browser.';
-    showNames(browserNames());
+    status.textContent=(e.message==='Unknown request.'?'The script in the Google Sheet is an older version. Update it using the steps in the help page.':e.fromSheet?e.message:'The Google Sheet could not be reached.');
   }
 });
 

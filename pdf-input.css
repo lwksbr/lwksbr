@@ -83,4 +83,4 @@ input[aria-invalid="true"]{border-color:var(--danger);background:#fff0f2}
 .check{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:500;cursor:pointer}.check input{width:18px;height:18px;flex:none;margin:0;accent-color:var(--deep)}
 .name-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;margin:12px 0}.name-list .no-data{grid-column:1/-1}
 .name-row{display:flex;align-items:center;gap:8px;min-width:0;border:1px solid var(--line);border-radius:9px;padding:6px 8px 6px 12px;min-height:46px}.name-row .check{flex:1;min-width:0;overflow-wrap:anywhere}.name-row button{padding:4px 11px}
-.healer-add{display:flex;align-items:flex-end;gap:10px;max-width:520px;margin-top:10px}.healer-add .field{flex:1}
+.name-add{display:flex;align-items:flex-end;gap:10px;max-width:520px;margin:14px 0}.name-add .field{flex:1}.name-tools button{padding:7px 12px;font-size:13px}

@@ -10,12 +10,10 @@
 <body>
 <header class="top salary-top"><div class="top-inner"><div data-sign-in></div><div class="eyebrow">Monthly attendance</div><h1>LIGHTWORKERS BRAHAMAPUTRA</h1><p>Attendance Format PDF Generator</p></div></header>
 <main class="wrap">
-<section class="card" id="accessGate" aria-live="polite"><h2 id="gateTitle">Checking sign-in…</h2><p id="gateText">Please wait.</p></section>
-<div class="hidden" id="protectedContent">
 <section class="card"><h2>Attendance sheet for</h2>
 <div class="radio-grid attendance-groups" role="radiogroup" aria-label="Attendance sheet for">
-<label class="radio-card"><input type="radio" name="group" value="staff" checked><span><strong>Staff</strong><small>Names from the salary slip employee list</small></span></label>
-<label class="radio-card"><input type="radio" name="group" value="healers"><span><strong>Healers</strong><small>Names from the separate healers list</small></span></label>
+<label class="radio-card"><input type="radio" name="group" value="staff" checked><span><strong>Staff</strong></span></label>
+<label class="radio-card"><input type="radio" name="group" value="healers"><span><strong>Healers</strong></span></label>
 </div>
 <div class="grid attendance-options">
 <div class="field"><label for="month">Month and year</label><input type="month" id="month" required></div>
@@ -23,137 +21,160 @@
 </div></section>
 
 <section class="card"><h2 id="listTitle">Staff</h2>
-<div class="help" id="syncStatus" aria-live="polite"></div>
+<div class="help" id="syncStatus" aria-live="polite">Checking sign-in…</div>
 <div class="name-list" id="names"></div>
-<p class="help" id="staffHelp">Untick anyone who should not be on this PDF. To add, rename or remove staff, use the <a href="salary_slip_pdf_generator.html">salary slip page</a>.</p>
-<form class="hidden" id="healerForm"><p class="help">Untick anyone who should not be on this PDF. × removes the healer from the saved list.</p>
-<div class="healer-add"><div class="field"><label for="healerName">New healer’s name</label><input id="healerName" type="text" maxlength="100" autocomplete="off"></div><button type="submit" class="secondary" id="addHealer">Add healer</button></div></form>
-<div class="actions"><button type="button" class="secondary" id="reload">Refresh names</button></div>
+<div class="actions name-tools" id="tickTools"><button type="button" class="secondary" id="tickAll">Tick all</button><button type="button" class="secondary" id="tickNone">Untick all</button></div>
+<form class="name-add" id="nameForm"><div class="field"><label for="newName">Add a name</label><input id="newName" type="text" maxlength="100" autocomplete="off"></div><button type="submit" class="secondary">Add</button></form>
+<p class="help" id="monthHelp"></p>
+<div class="actions hidden" id="reloadBox"><button type="button" class="secondary" id="reload">Refresh names</button></div>
 </section>
 
 <section class="card"><h2>PDF</h2>
-<label class="check"><input type="checkbox" id="remarks"> Add a “Remark for late arrival” page at the end</label>
+<label class="check"><input type="checkbox" id="remarks" checked> Add a “Remark for late arrival” page at the end</label>
 <p class="help" id="pageCount"></p>
 <div class="actions"><button type="button" class="primary" id="pdfBtn">Create &amp; download PDF</button></div>
 <div class="status error hidden" id="formError" role="alert"></div>
+<div class="status hidden" id="saveStatus" role="status"></div>
 </section>
-<div class="footer">PDFs are generated in your browser. Healers’ names are saved in the same Google Sheet as the salary slip list, in the “Healers” tab.</div>
-</div>
+<div class="footer">PDFs are generated in your browser. Names in the Google Sheet can be seen only after signing in.</div>
 </main>
+<dialog class="names-dialog" id="removeDialog" aria-labelledby="removeTitle">
+<h2 id="removeTitle"></h2>
+<p>These names are not ticked. Should they also be removed from the saved list?</p>
+<ul id="removeList"></ul>
+<p class="help">Choose “Keep” if this PDF is only for a few people.</p>
+<form method="dialog" class="actions"><button class="secondary" value="keep">Keep in the list</button><button class="danger" value="remove">Remove from the list</button><button class="secondary" value="">Cancel</button></form>
+</dialog>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
 'use strict';
-const $=id=>document.getElementById(id), STORAGE='lwAttendanceV1', SALARY_STORAGE='lwSalarySlipsV1';
+const $=id=>document.getElementById(id), STORAGE='lwAttendanceNamesV2', OLD_STORAGE='lwAttendanceV1';
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 
-/* ---------- Saved data ----------
-   healers: the names as last seen in the sheet, or the only copy when no sheet is connected.
-   skipped: names left unticked. syncedUrl: the sheet that already has every healer listed here.
-   The Google Sheet connection and the staff names belong to the salary slip page and are only read. */
-let state={healers:[],skipped:{staff:[],healers:[]},syncedUrl:null};
-try{state={...state,...JSON.parse(localStorage.getItem(STORAGE)||'{}')}}catch(e){console.warn('Saved attendance data could not be read.',e)}
-function save(){try{localStorage.setItem(STORAGE,JSON.stringify(state));return true}catch(e){console.warn(e);return false}}
-function salaryData(){try{return JSON.parse(localStorage.getItem(SALARY_STORAGE)||'{}')||{}}catch{return {}}}
+/* ---------- Names ----------
+   saved: the names in the Google Sheet or, when not signed in, in this browser. added: names typed
+   here that are not saved yet. unticked: names left out of the next PDF.
+   The two saved lists are separate. The sheet's names are never stored in the browser, so they
+   cannot be read there after signing out. */
+const lists={staff:{saved:[],added:[],unticked:new Set()},healers:{saved:[],added:[],unticked:new Set()}};
+let sheet=null,remote=false,signIn='',busy=false; // sheet: {lastMonth, latestMonth} of the list in use; remote: it is the Google Sheet's
 
 // Same rule as the salary slip page and the sheet's script.
 const properCase=s=>String(s||'').trim().replace(/\s+/g,' ').toLowerCase().replace(/(^|[\s\-.'’(])(\p{L})/gu,(m,before,letter)=>before+letter.toUpperCase());
 const group=()=>document.querySelector('[name=group]:checked').value;
-let staff=[],scriptOutdated=false,busy=false;
-const people=()=>group()==='staff'?staff:state.healers;
-const chosen=()=>people().filter(name=>!state.skipped[group()].includes(name));
+const list=()=>lists[group()];
+const people=()=>[...list().saved,...list().added];
+const chosen=()=>people().filter(name=>!list().unticked.has(name));
+const monthName=key=>`${MONTHS[key.slice(5)-1]} ${key.slice(0,4)}`;
+// Names can leave the sheet only with the first PDF of a new month. Later PDFs of that month are extras.
+const isFirstSheet=()=>!!sheet&&$('month').value>sheet.lastMonth[group()]&&$('month').value<=sheet.latestMonth;
 
 /* ---------- Page ---------- */
 function setStatus(text,bad=false){$('syncStatus').textContent=text;$('syncStatus').className=bad?'status error':'help'}
 function showError(text){$('formError').textContent=text;$('formError').classList.toggle('hidden',!text)}
-function setBusy(on){busy=on;$('reload').disabled=$('addHealer').disabled=on;document.querySelectorAll('#names button').forEach(b=>b.disabled=on)}
+function showSaved(text,bad=false){$('saveStatus').textContent=text;$('saveStatus').className=text?bad?'status error':'status':'hidden'}
+function clearMessages(){showError('');showSaved('')}
+function setBusy(on){busy=on;$('pdfBtn').disabled=$('reload').disabled=on}
 function render(){
-  const healers=group()==='healers',list=people();
+  const {saved,added,unticked}=list(),healers=group()==='healers';
   $('listTitle').textContent=healers?'Healers':'Staff';
-  $('healerForm').classList.toggle('hidden',!healers);$('staffHelp').classList.toggle('hidden',healers);
-  $('names').replaceChildren(...list.map(name=>{
+  $('names').replaceChildren(...people().map(name=>{
     const row=document.createElement('div'),label=document.createElement('label'),box=document.createElement('input');
-    row.className='name-row';label.className='check';box.type='checkbox';box.value=name;box.checked=!state.skipped[group()].includes(name);
+    row.className='name-row';label.className='check';box.type='checkbox';box.value=name;box.checked=!unticked.has(name);
     label.append(box,name);row.append(label);
-    if(healers){const remove=document.createElement('button');remove.type='button';remove.className='danger';remove.textContent='×';remove.dataset.name=name;remove.disabled=busy;remove.setAttribute('aria-label',`Remove ${name}`);row.append(remove)}
+    if(added.includes(name)){const remove=document.createElement('button');remove.type='button';remove.className='danger';remove.textContent='×';remove.dataset.name=name;remove.setAttribute('aria-label',`Take ${name} off this page`);row.append(remove)}
     return row;
   }));
-  if(!list.length){const empty=document.createElement('div');empty.className='no-data';empty.textContent=healers?'No healers yet. Add the first name below.':'No staff names yet. Add them on the salary slip page.';$('names').append(empty)}
-  showPageCount();
+  if(!saved.length&&!added.length){const empty=document.createElement('div');empty.className='no-data';empty.textContent='No names yet. Add the first one below.';$('names').append(empty)}
+  $('tickTools').classList.toggle('hidden',people().length<2);
+  $('reloadBox').classList.toggle('hidden',signIn!=='in');
+  showCounts();
+}
+function showCounts(){
+  const n=chosen().length,p=pages().length,month=$('month').value;
+  $('pageCount').textContent=n?`${n} ${n===1?'person':'people'} on ${p} ${p===1?'page':'pages'}. Each page has the whole month.`:'Nobody is ticked.';
+  $('monthHelp').textContent=!sheet||!month?'Untick anyone who should not be on this PDF.':isFirstSheet()
+    ?`This will be the first ${monthName(month)} sheet. New names are saved when you create the PDF. If you untick someone, you can also remove them from the saved list.`
+    :`${month>sheet.latestMonth?'This month is far ahead':`The ${monthName(sheet.lastMonth[group()])} sheet has already been made`}, so unticking only leaves people off this PDF. They stay in the saved list. New names are still saved.`;
 }
 function pages(){
   // Spread people evenly, so that four people become 2 + 2 instead of 3 + 1.
-  const list=chosen(),count=Math.ceil(list.length/$('perPage').value),result=[];
-  for(let i=0,start=0;i<count;i++){const size=Math.ceil((list.length-start)/(count-i));result.push(list.slice(start,start+size));start+=size}
+  const names=chosen(),count=Math.ceil(names.length/$('perPage').value),result=[];
+  for(let i=0,start=0;i<count;i++){const size=Math.ceil((names.length-start)/(count-i));result.push(names.slice(start,start+size));start+=size}
   return result;
 }
-function showPageCount(){const n=chosen().length,p=pages().length;$('pageCount').textContent=n?`${n} ${n===1?'person':'people'} on ${p} ${p===1?'page':'pages'}. Each page has the whole month.`:'Nobody is ticked.'}
-
-document.querySelectorAll('[name=group]').forEach(r=>r.addEventListener('change',()=>{showError('');render()}));
-$('perPage').addEventListener('change',showPageCount);
-$('names').addEventListener('change',ev=>{
-  const skipped=state.skipped[group()].filter(name=>name!==ev.target.value);
-  if(!ev.target.checked)skipped.push(ev.target.value);
-  state.skipped[group()]=skipped;save();showError('');showPageCount();
+document.querySelectorAll('[name=group]').forEach(r=>r.addEventListener('change',()=>{clearMessages();render()}));
+$('perPage').addEventListener('change',showCounts);
+$('month').addEventListener('change',()=>{
+  // A PDF for one person must not leave everyone else unticked for the next month.
+  Object.values(lists).forEach(l=>l.unticked.clear());clearMessages();render();
+});
+$('names').addEventListener('change',ev=>{list().unticked[ev.target.checked?'delete':'add'](ev.target.value);clearMessages();showCounts()});
+$('names').addEventListener('click',ev=>{
+  const name=ev.target.closest('button')?.dataset.name;if(!name||busy)return;
+  list().added=list().added.filter(n=>n!==name);list().unticked.delete(name);render();
+});
+$('tickAll').addEventListener('click',()=>{list().unticked.clear();clearMessages();render()});
+$('tickNone').addEventListener('click',()=>{people().forEach(name=>list().unticked.add(name));clearMessages();render()});
+$('nameForm').addEventListener('submit',ev=>{
+  ev.preventDefault();const input=$('newName'),name=properCase(input.value);clearMessages();
+  if(busy)return;
+  if(!/^\p{L}/u.test(name)){showError('Enter a name that starts with a letter.');input.focus();return}
+  if(!people().includes(name))list().added.push(name);
+  list().unticked.delete(name);input.value='';render();input.focus();
 });
 
-/* ---------- Google Sheet ---------- */
-async function callSheet(connection,action,data={}){
-  // text/plain keeps this a simple request; Apps Script cannot answer a CORS preflight.
-  const response=await fetch(connection.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:connection.key,action,...data}),signal:AbortSignal.timeout(30000)});
-  const result=await response.json();
-  if(!result.ok){const error=new Error(result.error||'The Google Sheet refused the request.');error.fromSheet=true;error.outdated=result.error==='Unknown request.';throw error}
+/* ---------- Saved names ----------
+   The server answers only after checking the sign-in, and talks to the Google Sheet itself. */
+async function callServer(body){
+  const options={redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(35000)};
+  if(body)Object.assign(options,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  let response,result;
+  try{response=await fetch('/api/attendance',options)}catch(e){console.warn(e);throw new Error('The saved names could not be reached. Check your internet connection.')}
+  if(response.type==='opaqueredirect'||response.status===401)throw new Error('Your sign-in has ended. Sign in again at the top right.');
+  try{result=await response.json()}catch{throw new Error('The saved names could not be reached.')}
+  if(!response.ok)throw new Error(result.error||'The saved names could not be reached.');
   return result;
 }
-function adoptHealers(names,url){state.healers=names.map(properCase);state.syncedUrl=url;save()}
-const reason=e=>e.fromSheet?e.message:'The Google Sheet could not be reached.';
-
-async function load(){
-  if(busy)return;
-  const salary=salaryData(),connection=salary.connection;
-  staff=(salary.employees||[]).map(e=>properCase(e.name)).filter(Boolean);scriptOutdated=false;render();
-  if(!connection){setStatus('No Google Sheet is connected, so names are saved in this browser only. Connect it on the salary slip page.');return}
-  setBusy(true);setStatus('Reading names from the Google Sheet…');
-  try{
-    let result=await callSheet(connection,'names');
-    // Healers added in this browser while no sheet was connected still have to be sent.
-    if(state.syncedUrl!==connection.url&&state.healers.some(name=>!result.healers.includes(name)))result={...result,...await callSheet(connection,'changeHealers',{add:state.healers,remove:[]})};
-    staff=result.staff.map(properCase);adoptHealers(result.healers,connection.url);
-    setStatus('Names are up to date with the Google Sheet.');
-  }catch(e){
-    console.warn('Names could not be read.',e);scriptOutdated=!!e.outdated;
-    setStatus(scriptOutdated?'The script in the Google Sheet is an older version, so healers are saved in this browser only. Update it using the steps in the salary slip help page.':reason(e)+' The names last saved in this browser are being shown.',true);
-  }finally{setBusy(false);render()}
-}
-// Returns true once the change is saved, in the sheet when there is one.
-async function changeHealers(change){
-  if(busy)return false;
-  const connection=salaryData().connection;
-  if(!connection||scriptOutdated){
-    state.healers=[...state.healers.filter(name=>!change.remove.includes(name)),...change.add];state.syncedUrl=null;
-    if(!save())setStatus('This browser could not save the list. It will be lost when the page is closed.',true);
-    render();return true;
+function adopt(result){
+  sheet={lastMonth:result.lastMonth,latestMonth:result.latestMonth};
+  for(const key of Object.keys(lists)){
+    const l=lists[key];l.saved=result[key].map(properCase);l.added=l.added.filter(name=>!l.saved.includes(name));
+    l.unticked=new Set([...l.unticked].filter(name=>l.saved.includes(name)||l.added.includes(name)));
   }
-  setBusy(true);setStatus('Saving to the Google Sheet…');
+}
+// The first version of this page kept healers in the browser. Any that never reached a sheet are offered here.
+function oldHealers(){try{const old=JSON.parse(localStorage.getItem(OLD_STORAGE)||'null');return old&&!old.syncedUrl?(old.healers||[]).map(properCase).filter(Boolean):[]}catch{return []}}
+/* Without a sign-in the names are kept in this browser, by the same rules as saveAttendance in the sheet's script. */
+function readLocal(){
+  let data={};try{data=JSON.parse(localStorage.getItem(STORAGE)||'{}')||{}}catch(e){console.warn('The names saved in this browser could not be read.',e)}
+  const d=new Date(),latest=new Date(d.getFullYear(),d.getMonth()+2,1);
+  return {staff:data.staff||[],healers:data.healers||[],lastMonth:{staff:'',healers:'',...data.lastMonth},latestMonth:`${latest.getFullYear()}-${String(latest.getMonth()+1).padStart(2,'0')}`};
+}
+function saveLocal({group:who,month,add,remove,complete}){
+  const data=readLocal();
+  if(month>data.lastMonth[who]&&month<=data.latestMonth){
+    data[who]=data[who].filter(name=>!remove.includes(name));
+    if(complete)data.lastMonth[who]=month;
+  }
+  data[who]=[...new Set([...data[who],...add])];
+  try{localStorage.setItem(STORAGE,JSON.stringify({staff:data.staff,healers:data.healers,lastMonth:data.lastMonth}))}catch(e){console.warn(e);throw new Error('This browser does not allow saving.')}
+  return data;
+}
+function useLocal(){remote=false;adopt(readLocal())}
+async function load(){
+  if(busy||signIn!=='in')return;
+  setBusy(true);setStatus('Reading the saved names…');
   try{
-    // Until this sheet has the names saved in this browser, send them along.
-    const add=state.syncedUrl===connection.url?change.add:[...state.healers.filter(name=>!change.remove.includes(name)),...change.add];
-    adoptHealers((await callSheet(connection,'changeHealers',{add,remove:change.remove})).healers,connection.url);
-    setStatus('Saved in the Google Sheet.');return true;
-  }catch(e){console.warn('Healers could not be saved.',e);setStatus(reason(e)+' The change was not saved. Please try again.',true);return false}
+    const result=await callServer();if(signIn!=='in')return;
+    remote=true;
+    lists.healers.added=[...new Set([...lists.healers.added,...oldHealers()])];adopt(result);
+    if(!oldHealers().some(name=>!lists.healers.saved.includes(name)))localStorage.removeItem(OLD_STORAGE);
+    setStatus('These names are saved in the Google Sheet. Changes are saved when you create the PDF.');
+  }catch(e){if(signIn==='in'){useLocal();setStatus(e.message+' The names saved in this browser are being used instead.',true)}}
   finally{setBusy(false);render()}
 }
-$('healerForm').addEventListener('submit',async ev=>{
-  ev.preventDefault();const input=$('healerName'),name=properCase(input.value);
-  if(!/^\p{L}/u.test(name)){setStatus('Enter a name that starts with a letter.',true);input.focus();return}
-  if(state.healers.includes(name)){setStatus(`${name} is already in the list.`,true);input.focus();return}
-  if(await changeHealers({add:[name],remove:[]}))input.value='';
-  input.focus();
-});
-$('names').addEventListener('click',ev=>{
-  const name=ev.target.closest('button')?.dataset.name;if(!name)return;
-  if(confirm(`Remove ${name} from the healers list?${salaryData().connection&&!scriptOutdated?' The name will also be removed from the Google Sheet.':''}`))changeHealers({add:[],remove:[name]});
-});
-$('reload').addEventListener('click',load);
+$('reload').addEventListener('click',()=>{clearMessages();load()});
 
 /* ---------- PDF ----------
    Same layout as the centre's Excel format: Date, then IN / OUT / SIGN for each person. */
@@ -180,7 +201,7 @@ function drawAttendance(doc,names,info){
   text('Date',MARGIN,y,dateWidth,2*headHeight,13);box(MARGIN,y,dateWidth,2*headHeight);
   names.forEach((name,i)=>{
     const x=MARGIN+dateWidth+i*personWidth;
-    text(name.toUpperCase(),x,y,personWidth,headHeight,13);box(x,y,personWidth,headHeight);
+    text(name,x,y,personWidth,headHeight,13);box(x,y,personWidth,headHeight);
     ['IN','OUT','SIGN'].forEach((label,c)=>{text(label,x+c*cell,y+headHeight,cell,headHeight,11);box(x+c*cell,y+headHeight,cell,headHeight)});
   });
   y+=2*headHeight;
@@ -201,36 +222,58 @@ function drawRemarks(doc){
   }
   box(MARGIN,MARGIN,277,12+16*rowHeight,true);
 }
-$('pdfBtn').addEventListener('click',()=>{
-  showError('');const info=monthInfo(),sheets=pages();
+function askAboutRemoval(names,month){
+  $('removeTitle').textContent=`First sheet for ${monthName(month)}`;
+  $('removeList').replaceChildren(...names.map(name=>{const item=document.createElement('li');item.textContent=name;return item}));
+  const dialog=$('removeDialog');dialog.returnValue='';dialog.showModal();
+  return new Promise(resolve=>dialog.addEventListener('close',()=>resolve(dialog.returnValue),{once:true}));
+}
+$('pdfBtn').addEventListener('click',async()=>{
+  if(busy)return;
+  clearMessages();const info=monthInfo(),sheets=pages(),month=$('month').value,who=group(),l=lists[who];
   if(!info){showError('Select the month and year.');$('month').focus();return}
-  if(!sheets.length){showError(people().length?'Tick at least one name.':'There are no names to print yet.');return}
+  if(!sheets.length){showError(people().length?'Tick at least one name.':'Add at least one name.');return}
   if(!window.jspdf?.jsPDF){showError('The PDF library could not be loaded. Check your internet connection and reload the page.');return}
+  const left=l.saved.filter(name=>l.unticked.has(name)),add=l.added.filter(name=>!l.unticked.has(name)),first=isFirstSheet(),remarks=$('remarks').checked;
+  let choice='keep';
+  if(first&&left.length){setBusy(true);choice=await askAboutRemoval(left,month);setBusy(false);if(!choice)return}
   try{
     const doc=new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true});
     sheets.forEach((names,i)=>{if(i)doc.addPage('a4','portrait');drawAttendance(doc,names,info)});
-    if($('remarks').checked){doc.addPage('a4','landscape');drawRemarks(doc)}
-    doc.save(`LWKS ${group()==='staff'?'Staff':'Healers'} Attendance ${info.name.slice(0,3)} ${String(info.year).slice(2)}.pdf`);
-  }catch(e){console.error(e);showError('The PDF could not be created. Please try again.')}
+    if(remarks){doc.addPage('a4','landscape');drawRemarks(doc)}
+    doc.save(`LWKS ${who==='staff'?'Staff':'Healers'} Attendance ${info.name.slice(0,3)} ${String(info.year).slice(2)}.pdf`);
+  }catch(e){console.error(e);showError('The PDF could not be created. Please try again.');return}
+
+  // The month counts as made once everyone in the list was printed or removed, not after a PDF for a few people.
+  const remove=choice==='remove'?left:[],complete=first&&(!left.length||choice==='remove');
+  if(!sheet||(!add.length&&!remove.length&&!complete))return;
+  const toSheet=remote,change={group:who,month,add,remove,complete};setBusy(true);showSaved('Saving the names…');
+  try{
+    const result=toSheet?await callServer(change):saveLocal(change);if(remote!==toSheet)return;
+    adopt(result);
+    const parts=[];if(add.length)parts.push(`Saved: ${add.join(', ')}.`);
+    const gone=remove.filter(name=>!l.saved.includes(name)),stayed=remove.filter(name=>l.saved.includes(name));
+    if(gone.length)parts.push(`Removed from the list: ${gone.join(', ')}.`);
+    if(stayed.length)parts.push(`Not removed, because the first sheet for this month was already made: ${stayed.join(', ')}.`);
+    showSaved(parts.join(' '));
+  }catch(e){if(remote===toSheet)showSaved('The PDF was created, but the names could not be saved. '+e.message,true)}
+  finally{setBusy(false);render()}
 });
 
-/* ---------- Admin access ----------
-   Nothing is shown or read until the server confirms that the admin is signed in. */
-let started=false;
+/* ---------- Sign-in ----------
+   Anyone can make a PDF. Signing in switches from the names in this browser to those in the Google Sheet. */
+{
+  // Blank sheets are printed ahead, so late in the month start on the next one.
+  const d=new Date(),next=new Date(d.getFullYear(),d.getMonth()+(d.getDate()>20?1:0),1);
+  $('month').value=`${next.getFullYear()}-${String(next.getMonth()+1).padStart(2,'0')}`;useLocal();render();
+}
 document.addEventListener('signinstatus',ev=>{
-  const {state:signIn,isAdmin,error}=ev.detail,allowed=isAdmin===true;
-  $('accessGate').classList.toggle('hidden',allowed);$('protectedContent').classList.toggle('hidden',!allowed);
-  if(allowed){
-    if(!started){
-      started=true;
-      // Blank sheets are printed ahead, so late in the month start on the next one.
-      const d=new Date(),next=new Date(d.getFullYear(),d.getMonth()+(d.getDate()>20?1:0),1);
-      $('month').value=`${next.getFullYear()}-${String(next.getMonth()+1).padStart(2,'0')}`;load();
-    }
-    return;
-  }
-  $('gateTitle').textContent=signIn==='error'?'Sign-in could not be checked':'Contact admin for access to this page';
-  $('gateText').textContent=signIn==='in'?'The account you are signed in with does not have access.':signIn==='out'?'If you are the admin, use the Sign in button at the top right.':error||'Check your internet connection and reload the page.';
+  const now=ev.detail.state;if(now===signIn)return; // checked again each time the visitor returns to this tab
+  signIn=now;clearMessages();
+  if(now==='in'){sheet=null;Object.values(lists).forEach(l=>{l.saved=[]});render();load();return}
+  useLocal();
+  setStatus((now==='out'?'You are not signed in.':ev.detail.error||'Sign-in could not be checked.')+' Names are saved in this browser when you create the PDF. To use the names in the Google Sheet, sign in at the top right.',now!=='out');
+  render();
 });
 </script>
 <script src="sign-in-status.js"></script>

@@ -1,12 +1,13 @@
 // Links the salary slip page (salary_slip_pdf_generator.html) and the attendance page
 // (attendance_pdf_generator.html) to a Google Sheet.
-// Paste this into Extensions > Apps Script of that sheet. The steps are in salary-slip-help.html.
+// Paste this into Extensions > Apps Script of that sheet. The steps are in salary-slip-help.html and attendance-help.html.
 // The salary slip page reads and writes columns A and B of the "Employees" tab.
-// The attendance page only reads those names, and keeps the healers in column A of the "Healers" tab.
+// The attendance page has its own names, in column A of the "Attendance Staff" and "Healers" tabs.
+// The website's server reads them (functions/api/attendance.js), so visitors never see the access key.
 
 const TAB_NAME = 'Employees';
 const HEADERS = ['Employee Name', 'Basic Salary'];
-const HEALERS_TAB_NAME = 'Healers';
+const ATTENDANCE_TABS = { staff: 'Attendance Staff', healers: 'Healers' };
 
 /** Run this once from the editor. It prepares the tab and shows the access key in the log. */
 function setup() {
@@ -15,7 +16,8 @@ function setup() {
   sheet.getRange(1, 1, 1, 2).setValues([HEADERS]).setFontWeight('bold');
   sheet.setFrozenRows(1);
   sheet.setColumnWidth(1, 240);
-  healersSheet(book);
+  attendanceSheet(book, 'staff');
+  attendanceSheet(book, 'healers');
 
   const properties = PropertiesService.getScriptProperties();
   let key = properties.getProperty('ACCESS_KEY');
@@ -36,15 +38,11 @@ function doPost(e) {
 
     lock.waitLock(20000);
     const book = SpreadsheetApp.getActiveSpreadsheet();
+    if (request.action === 'saveAttendance') saveAttendance(book, request);
+    if (request.action === 'attendance' || request.action === 'saveAttendance') return reply(attendance(book));
+
     const sheet = book.getSheetByName(TAB_NAME);
     if (!sheet) return reply({ ok: false, error: 'The "' + TAB_NAME + '" tab is missing from the Google Sheet.' });
-
-    if (request.action === 'changeHealers') changeHealers(healersSheet(book), request.add, request.remove);
-    if (request.action === 'names' || request.action === 'changeHealers') {
-      const staff = readEmployees(sheet).map((employee) => employee.name);
-      return reply({ ok: true, staff: staff, healers: readHealers(healersSheet(book)) });
-    }
-
     const current = readEmployees(sheet);
     if (request.action === 'read') return reply({ ok: true, employees: current });
     if (request.action !== 'save') return reply({ ok: false, error: 'Unknown request.' });
@@ -67,7 +65,7 @@ function doPost(e) {
 /** Puts names typed directly into the sheet in Proper Case. */
 function onEdit(e) {
   const range = e.range;
-  if (![TAB_NAME, HEALERS_TAB_NAME].includes(range.getSheet().getName()) || range.getColumn() !== 1) return;
+  if (![TAB_NAME, ...Object.values(ATTENDANCE_TABS)].includes(range.getSheet().getName()) || range.getColumn() !== 1) return;
   for (let i = 1; i <= range.getNumRows(); i++) {
     const cell = range.getCell(i, 1);
     if (cell.getRow() === 1 || cell.getFormula()) continue;
@@ -76,46 +74,80 @@ function onEdit(e) {
   }
 }
 
-/** The Healers tab, created the first time it is needed. */
-function healersSheet(book) {
-  let sheet = book.getSheetByName(HEALERS_TAB_NAME);
-  if (!sheet) {
-    sheet = book.insertSheet(HEALERS_TAB_NAME);
-    sheet.getRange(1, 1).setValue('Healer Name').setFontWeight('bold');
-    sheet.setFrozenRows(1);
-    sheet.setColumnWidth(1, 240);
-  }
+/** An attendance tab, created the first time it is needed. */
+function attendanceSheet(book, group) {
+  let sheet = book.getSheetByName(ATTENDANCE_TABS[group]);
+  if (sheet) return sheet;
+  sheet = book.insertSheet(ATTENDANCE_TABS[group]);
+  sheet.getRange(1, 1).setValue(group === 'staff' ? 'Staff Name' : 'Healer Name').setFontWeight('bold');
+  sheet.setFrozenRows(1);
+  sheet.setColumnWidth(1, 240);
+  // The staff list starts as a copy of the salary names. After that the two are separate.
+  const employees = group === 'staff' && book.getSheetByName(TAB_NAME);
+  if (employees) addNames(sheet, readEmployees(employees).map((employee) => employee.name).filter((name) => /^\p{L}/u.test(name)));
   return sheet;
 }
 
 /** Column A below the heading, one entry per row, including blank rows. */
-function healerRows(sheet) {
+function nameRows(sheet) {
   const last = sheet.getLastRow();
   if (last < 2) return [];
   return sheet.getRange(2, 1, last - 1, 1).getValues().map(([name]) => properCase(name));
 }
 
-function readHealers(sheet) {
-  return [...new Set(healerRows(sheet).filter((name) => name))];
+function readNames(sheet) {
+  return [...new Set(nameRows(sheet).filter((name) => name))];
 }
 
-/** Adds and removes single names, so that other rows and columns of the tab stay as they are. */
-function changeHealers(sheet, add, remove) {
-  if (!Array.isArray(add) || !Array.isArray(remove) || add.length > 500) throw new Error('The healers list is not valid.');
-  const adding = [...new Set(add.map(properCase))];
+function addNames(sheet, names) {
+  const present = readNames(sheet);
+  [...new Set(names)].filter((name) => !present.includes(name)).forEach((name) => sheet.appendRow([name]));
+}
+
+/** Both lists, and for each the last month whose first sheet has been made. */
+function attendance(book) {
+  const properties = PropertiesService.getScriptProperties();
+  const result = { ok: true, lastMonth: {}, latestMonth: latestMonth() };
+  Object.keys(ATTENDANCE_TABS).forEach((group) => {
+    result[group] = readNames(attendanceSheet(book, group));
+    result.lastMonth[group] = properties.getProperty('LAST_MONTH_' + group) || '';
+  });
+  return result;
+}
+
+/** Two months ahead. Later months are treated as a slip, so that they cannot block removals until then. */
+function latestMonth() {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 2, 1)).toISOString().slice(0, 7);
+}
+
+/**
+ * Called after an attendance PDF is made. New names are always added. Names are removed only with the
+ * first sheet of a new month: later sheets of that month are extras, often for a single person.
+ */
+function saveAttendance(book, request) {
+  const group = request.group, add = request.add, remove = request.remove;
+  if (!Object.keys(ATTENDANCE_TABS).includes(group) || !/^\d{4}-\d{2}$/.test(request.month)) throw new Error('The attendance details are not valid.');
+  if (!Array.isArray(add) || !Array.isArray(remove) || add.length > 500) throw new Error('The attendance list is not valid.');
+  const adding = add.map(properCase);
   const removing = remove.map(properCase);
   // Starting with a letter also stops a name from being read as a formula.
-  if (adding.some((name) => !/^\p{L}/u.test(name) || name.length > 100)) throw new Error('A healer\u2019s name is not valid.');
+  if (adding.some((name) => !/^\p{L}/u.test(name) || name.length > 100)) throw new Error('A name is not valid.');
 
-  const rows = healerRows(sheet);
-  for (let i = rows.length - 1; i >= 0; i--) {
-    if (!rows[i] || !removing.includes(rows[i])) continue;
-    // Google Sheets does not allow the only row below the heading to be deleted.
-    if (sheet.getMaxRows() > 2) sheet.deleteRow(i + 2);
-    else sheet.getRange(i + 2, 1).clearContent();
+  const sheet = attendanceSheet(book, group);
+  const properties = PropertiesService.getScriptProperties();
+  const lastMonth = properties.getProperty('LAST_MONTH_' + group) || '';
+  if (request.month > lastMonth && request.month <= latestMonth()) {
+    const rows = nameRows(sheet);
+    for (let i = rows.length - 1; i >= 0; i--) {
+      if (!rows[i] || !removing.includes(rows[i])) continue;
+      // Google Sheets does not allow the only row below the heading to be deleted.
+      if (sheet.getMaxRows() > 2) sheet.deleteRow(i + 2);
+      else sheet.getRange(i + 2, 1).clearContent();
+    }
+    if (request.complete) properties.setProperty('LAST_MONTH_' + group, request.month);
   }
-  const present = readHealers(sheet);
-  adding.filter((name) => !present.includes(name)).forEach((name) => sheet.appendRow([name]));
+  addNames(sheet, adding);
 }
 
 function readEmployees(sheet) {

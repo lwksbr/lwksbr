@@ -94,24 +94,6 @@
       <div class="note"><strong>Keep only names and salaries in the Employees tab.</strong> The page rewrites those two columns, so details typed beside them would end up next to the wrong person. Use another tab for anything else.</div>
     </section>
 
-    <section class="card" id="attendance">
-      <h2>Attendance formats and healers’ names</h2>
-      <p>The <a href="attendance_pdf_generator.html">attendance page</a> makes blank monthly sheets for <strong>Staff</strong> or <strong>Healers</strong>, with up to three people on a page. It uses the Google Sheet connected on the salary slip page.</p>
-      <ul>
-        <li><strong>Staff</strong> names come from the <strong>Employees</strong> tab. Change them on the salary slip page.</li>
-        <li><strong>Healers</strong> are kept in the <strong>Healers</strong> tab. Add or remove them on the attendance page or in the sheet.</li>
-        <li>On the salary slip page, <strong>Show attendance names</strong> lists both groups in a popup. It does not add anyone to the salary slips.</li>
-      </ul>
-      <h3 id="update-script">If your sheet was linked before the attendance page was added</h3>
-      <p>Update its script once:</p>
-      <ol>
-        <li>Use <strong>Copy the script</strong> in the <a href="#sheet">setup section</a> above.</li>
-        <li>In the sheet, open <strong>Extensions → Apps Script</strong>. Replace all the old code with the copied script and select <strong>Save</strong>.</li>
-        <li>Select <strong>Deploy → Manage deployments → Edit</strong>, choose <strong>New version</strong> and select <strong>Deploy</strong>.</li>
-      </ol>
-      <p>The URL and access key stay the same, and the Healers tab is created automatically.</p>
-    </section>
-
     <section class="card">
       <h2>If something does not work</h2>
       <ul>
