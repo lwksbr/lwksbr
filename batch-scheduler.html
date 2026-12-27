@@ -17,6 +17,8 @@ details.more .grid{margin-top:12px}
 #noScript p{margin:10px 0 0}
 #noScript .button{border-radius:10px;padding:11px 18px;background:var(--deep);color:#fff;font-weight:700;text-decoration:none}
 #noScript .button.secondary{background:#eee6f7;color:var(--deep);border:1px solid var(--line)}
+#versionNote{border-color:#a72b49}
+#versionNote a{color:inherit}
 </style>
 </head>
 <body>
@@ -24,7 +26,7 @@ details.more .grid{margin-top:12px}
 <div id="protectedContent" class="hidden"><header class="top"><div><div id="authIndicator" class="auth-indicator" data-state="in" aria-live="polite">Signed in</div><div class="eyebrow">Lightworkers Brahmaputra</div><h1>Batch scheduler</h1><div>Fill the form, then the Organiser Portal opens and schedules the batch</div></div></header>
 <main>
 <div id="status" class="status">Needs the <strong>WPHF Batch Scheduler</strong> Tampermonkey script (v1.5.0 or newer) in this browser. New here, or it is not working? <a href="batch-help.html">Read the help guide</a>.</div>
-<p id="versionNote"><strong>Check the version:</strong> make sure Tampermonkey has the latest <a href="https://github.com/lwksbr/lwksbr/blob/main/automation/wph-batch-scheduler.user.js" target="_blank" rel="noopener">wph-batch-scheduler.user.js</a> code (latest: <strong id="latestVersion">checking…</strong>). The version in use shows in the box above and in the Tampermonkey dashboard; if it is older, paste in the latest code.<span id="versionOld" class="hidden"> <strong>The script in this browser is older than the latest: update it.</strong></span></p>
+<div id="versionNote" class="status error hidden" role="alert"><strong>The script in this browser is older than the latest, so update it.</strong> Tampermonkey has <strong id="currentVersion"></strong>, and the latest is <strong id="latestVersion"></strong>. Copy the latest <a href="https://github.com/lwksbr/lwksbr/blob/main/automation/wph-batch-scheduler.user.js" target="_blank" rel="noopener">wph-batch-scheduler.user.js</a> code, paste it into the script in the Tampermonkey dashboard and save, then refresh this page.</div>
 <div id="noScript" class="status error hidden">
 <div>The <strong>WPHF Batch Scheduler</strong> script did not answer on this page, so the form may not be able to fill the portal. Having Tampermonkey is not enough by itself: the script (v1.5.0 or newer) must be pasted into it and switched on, and in Edge <em>Allow user scripts</em> must be on. Then refresh this page.</div>
 <p><strong>Already done?</strong> If Tampermonkey is installed and the <a href="https://github.com/lwksbr/lwksbr/blob/main/automation/wph-batch-scheduler.user.js" target="_blank" rel="noopener">wph-batch-scheduler.user.js</a> code is already in it, try running it once: open <strong>Batch form</strong> below, fill it and press <strong>Open portal &amp; schedule</strong>.</p>
@@ -168,16 +170,20 @@ function checkScript(){
 // Latest script version: read from the @version line of the script file on this site.
 let installedVersion='',latestVersion='';
 const newer=(a,b)=>{const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)>(y[i]||0);}return false;};
-function compareVersions(){$('versionOld').classList.toggle('hidden',!(installedVersion&&latestVersion&&newer(latestVersion,installedVersion)));}
+// The warning shows only when both versions are known and the installed one is older.
+function compareVersions(){
+  const old=/^\d/.test(installedVersion)&&!!latestVersion&&newer(latestVersion,installedVersion);
+  if(old){$('currentVersion').textContent='v'+installedVersion;$('latestVersion').textContent='v'+latestVersion;}
+  $('versionNote').classList.toggle('hidden',!old);
+}
 async function loadLatestVersion(){
-  const box=$('latestVersion');
   try{
     const response=await fetch('/automation/wph-batch-scheduler.user.js',{cache:'no-cache'});
     if(!response.ok)throw Error();
     const m=(await response.text()).match(/^\/\/\s*@version\s+([\d.]+)/m);
     if(!m)throw Error();
-    latestVersion=m[1];box.textContent='v'+latestVersion;compareVersions();
-  }catch{box.textContent='see the linked file';}
+    latestVersion=m[1];compareVersions();
+  }catch(e){console.warn('The latest script version could not be read.',e);}
 }
 async function checkAccess(){const gate=$('signInGate');try{const response=await fetch('/api/access-status');if(response.redirected||new URL(response.url).hostname.endsWith('cloudflareaccess.com'))throw Error();const data=await response.json();if(!response.ok||!data.authenticated)throw Error();gate.classList.add('hidden');$('protectedContent').classList.remove('hidden');loadLatestVersion();checkScript();}catch{gate.innerHTML='<h1>Sign in required</h1><p>Sign in first, then come back to this page and refresh.</p><a href="/api/access-status">Sign in</a>';}}
 checkAccess();
