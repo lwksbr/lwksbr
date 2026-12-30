@@ -9,7 +9,10 @@
 | `xlsx-export.js` | Makes the Excel files |
 | `functions/api/students.js` | Reads and saves records, and checks who is allowed |
 | `functions/api/class-accounts.js` | The same for class accounts |
+<<<<<<< HEAD
 | `functions/_names.js` | Puts every saved name in proper case |
+=======
+>>>>>>> 3e51bcc6d6845600a7ffe76e8bf873af2cafac65
 | [students-schema.sql](students-schema.sql) | Creates the tables |
 
 Do steps 1 to 3 **before** uploading the files. The sign-in settings `TEAM_DOMAIN` and `POLICY_AUD` are the ones already used by the healing pages (see `HEALING_ENTRY_SETUP.md`). If you ran an earlier `students-schema.sql`, run the new one as well: it only adds what is missing.
