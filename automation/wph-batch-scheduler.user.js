@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         WPHF Batch Scheduler (Instructor)
 // @namespace    lwksbr.batch-automation
-// @version      1.8.0
-// @description  Takes the batch details from the Batch Scheduler web page and schedules an instructor batch on the Organiser Portal step by step: login, create batch, venue, registration end times, control switches.
+// @version      1.9.0
+// @description  Takes the batch details from the Batch Scheduler web page and schedules a batch, as an instructor or as an organiser, on the Organiser Portal step by step: login, create batch, venue, registration end times, control switches.
 // @match        https://organisers.worldpranichealing.com/*
 // @match        *://*/batch-scheduler*
 // @run-at       document-start
@@ -40,6 +40,8 @@
   const DEFAULTS = {
     fromDate: '',            // yyyy-mm-dd, empty = tomorrow (IST)
     toDate: '',              // yyyy-mm-dd, empty = from + 1
+    role: 'Instructor',      // schedule the batch as: Instructor or Organiser
+    instructor: '',          // only for Organiser: who teaches the class
     course: 'Basic Pranic Healing',
     country: 'India',
     state: 'Assam',
@@ -53,6 +55,12 @@
     password: '',
   };
   const COURSES = ['Basic Pranic Healing', 'Advanced Pranic Healing'];
+  const ROLES = ['Instructor', 'Organiser'];
+  // The portal's “Select Instructor” choices for each course. Keep the same list in batch-scheduler.html.
+  const INSTRUCTORS = {
+    'Basic Pranic Healing': ['Arnab Bhattacharjee', 'Deepak Agarwalla', 'Jyotismita Bordoloi', 'Namita Kothari', 'Nidhi Saraogi', 'Ram Dhakal'],
+    'Advanced Pranic Healing': ['Namita Kothari', 'Nidhi Saraogi', 'Ram Dhakal'],
+  };
 
   /** Today's date in India (IST), as yyyy-mm-dd, whatever the computer's own time zone. */
   const todayIST = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
@@ -128,6 +136,8 @@
     if (st.toDate && !isDate(st.toDate)) return 'To date is not a valid date.';
     if (st.toDate && st.toDate < st.fromDate) return 'To date is before From date.';
     if (!COURSES.includes(st.course)) return 'Please choose Basic or Advanced Pranic Healing.';
+    if (!ROLES.includes(st.role)) return 'Please choose to schedule as an Instructor or as an Organiser.';
+    if (st.role === 'Organiser' && !INSTRUCTORS[st.course].includes(st.instructor)) return `Please choose an instructor for ${st.course}.`;
     if (![st.classFee, st.lateFee, st.reviewerFee].every((v) => /^\d{1,6}$/.test(String(v || '')))) return 'Please fill all three fees as whole numbers.';
     for (const k of ['venue', 'country', 'state', 'city', 'town']) {
       if (!st[k] || String(st[k]).length > 80) return `Please fill ${k} (up to 80 characters).`;
@@ -147,7 +157,7 @@
       const b64 = m[1].replace(/-/g, '+').replace(/_/g, '/');
       const json = decodeURIComponent(escape(atob(b64 + '==='.slice((b64.length + 3) % 4))));
       const data = JSON.parse(json);
-      const allowed = ['fromDate', 'toDate', 'course', 'classFee', 'lateFee', 'reviewerFee', 'venue', 'country', 'state', 'city', 'town'];
+      const allowed = ['fromDate', 'toDate', 'role', 'instructor', 'course', 'classFee', 'lateFee', 'reviewerFee', 'venue', 'country', 'state', 'city', 'town'];
       const st = Object.assign({}, DEFAULTS, { email: getSettings().email, password: getSettings().password });
       for (const k of allowed) if (data[k] !== undefined) st[k] = String(data[k]).trim();
       GM_setValue(K_INCOMING, { st, at: Date.now() });
@@ -659,20 +669,30 @@
     if (link) link.click(); else location.href = '/prescheduleBatch';
   }
 
-  async function stepChooseInstructor() {
-    log('Clicking “Schedule batch as a Instructor”…');
+  const formPath = (s) => `/schedule${s.role}Batch`;   // /scheduleInstructorBatch or /scheduleOrganiserBatch
+
+  async function stepChooseRole(s) {
+    log(`Clicking “Schedule batch as a ${s.role}”…`);
+    const cardText = new RegExp('schedule\\s+batch\\s+as\\s+a?n?\\s*' + s.role, 'i');
     const card = await waitFor(() => {
       const hits = [...document.querySelectorAll('a, div')].filter((el) => visible(el) &&
-        /schedule\s+batch\s+as\s+a?n?\s*instructor/i.test(el.innerText || ''));
+        cardText.test(el.innerText || ''));
       hits.sort((a, b) => a.innerText.length - b.innerText.length);
       return hits.find((h) => h.tagName === 'A') || hits.find((h) => h.closest('a')) || hits[0];
-    }, 'Instructor card', 10000).catch(() => null);
-    if (card) (card.closest('a') || card).click(); else location.href = '/scheduleInstructorBatch';
+    }, `${s.role} card`, 10000).catch(() => null);
+    if (card) (card.closest('a') || card).click(); else location.href = formPath(s);
+  }
+
+  /** Organiser form only: the “Select Instructor” dropdown, which fills itself after the course is chosen. */
+  async function pickInstructor(s, courseDd) {
+    const dd = await waitFor(() => dropdowns().find((x) => x.sel !== courseDd.sel && hasOption(x.sel, s.instructor)),
+      `“${s.instructor}” in the Select Instructor list for ${s.course}`, 15000);
+    await pickOption(dd, s.instructor, 'Instructor');
   }
 
   async function stepScheduleForm(s) {
     const d = resolveDates(s);
-    log(`Filling schedule form: ${ddmmyyyy(d.from)} → ${ddmmyyyy(d.to)}, ${s.course}`);
+    log(`Filling schedule form: ${ddmmyyyy(d.from)} → ${ddmmyyyy(d.to)}, ${s.course}${s.role === 'Organiser' ? ', instructor ' + s.instructor : ''}`);
     try {
       // --- Dates: the two visible dd/mm/yyyy boxes (From, To)
       const dateInputs = await waitFor(() => {
@@ -690,6 +710,10 @@
       const courseDd = all.find((x) => [...x.sel.options].some((o) => /pranic|arhatic|kriyashakti/i.test(o.text)) ||
         /pranic|arhatic/i.test(shownText(x))) || all[0];
       await pickOption(courseDd, s.course, 'Course');
+      if (s.role === 'Organiser') {
+        await sleep(1500); // the instructor list reloads after the course
+        await pickInstructor(s, courseDd);
+      }
 
       const place = dropdowns().filter((x) => x.sel !== courseDd.sel);
       const ci = place.findIndex((x) => hasOption(x.sel, s.country) || shownText(x) === norm(s.country));
@@ -719,6 +743,9 @@
       await sleep(400);
       if (town.value !== s.town) throw new Error(`Town: could not type “${s.town}”.`);
       log(`Town: ${s.town} ✓`);
+
+      // --- A late reload of the instructor list falls back to its first name: check again before Submit
+      if (s.role === 'Organiser') await pickInstructor(s, courseDd);
 
       // --- Submit (the green button)
       log('Clicking Submit…');
@@ -944,11 +971,17 @@
         if (job.loginTried) throw new Error(LOGIN_FAILED); // back on the login page after trying
         setJob({ ...job, loginTried: true });
         await stepLogin(s);
-      } else if (/\/scheduleInstructorBatch/i.test(path)) {
-        if (job.step === 'submitted') { log('Waiting for the new batch page…'); }
+      } else if (/\/schedule(Instructor|Organiser)Batch/i.test(path)) {
+        if (job.step !== 'submitted' && !path.toLowerCase().includes(formPath(s).toLowerCase())) {
+          // The other role's form is open: go to the right one, once.
+          if (job.formOpened) throw new Error(`The portal did not open the ${s.role} form.`);
+          setJob({ ...job, formOpened: true });
+          log(`Opening the ${s.role} form…`);
+          location.href = formPath(s);
+        } else if (job.step === 'submitted') { log('Waiting for the new batch page…'); }
         else { setJob({ ...job, step: 'submitted' }); await stepScheduleForm(s); }
       } else if (/\/prescheduleBatch/i.test(path)) {
-        await stepChooseInstructor();
+        await stepChooseRole(s);
       } else if (/\/batch\/\d+/i.test(path) && job.step === 'submitted') {
         setJob({ ...job, step: 'editing', batchId: path.match(/\d+/)[0] });
         await stepOpenEdit();
@@ -1001,6 +1034,8 @@
   function batchLines(st) {
     const d = resolveDates(st);
     return [
+      `Schedule as: ${st.role}`,
+      ...(st.role === 'Organiser' ? [`Instructor: ${st.instructor}`] : []),
       `Course: ${st.course}`,
       `Dates: ${ddmmyyyy(d.from)} to ${ddmmyyyy(d.to)}`,
       `Place: ${st.town}, ${st.city}, ${st.state} · Venue: ${st.venue}`,

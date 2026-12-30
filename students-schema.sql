@@ -89,6 +89,35 @@ CREATE TABLE IF NOT EXISTS payments (
 );
 CREATE INDEX IF NOT EXISTS idx_payments_attendance ON payments(attendance_id);
 
+/* Combined accounts: classes whose students pay together. The classes themselves stay separate. */
+CREATE TABLE IF NOT EXISTS joint_accounts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  discount INTEGER NOT NULL DEFAULT 0 CHECK (discount >= 0),
+  footnote TEXT NOT NULL DEFAULT '',
+  version INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL,
+  updated_by TEXT NOT NULL
+);
+
+/* Which classes are in a combined account. A class can be in one only. */
+CREATE TABLE IF NOT EXISTS joint_classes (
+  class_id INTEGER PRIMARY KEY REFERENCES classes(id) ON DELETE CASCADE,
+  joint_id INTEGER NOT NULL REFERENCES joint_accounts(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_joint_classes_joint ON joint_classes(joint_id);
+
+/* Discount of one student in a combined account, taken off the fees of all its classes together. */
+CREATE TABLE IF NOT EXISTS joint_discounts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  joint_id INTEGER NOT NULL REFERENCES joint_accounts(id) ON DELETE CASCADE,
+  student_id INTEGER NOT NULL REFERENCES students(id),
+  discount INTEGER NOT NULL CHECK (discount >= 0),
+  version INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
+  UNIQUE (joint_id, student_id)
+);
+
 /* Who changed what. Rows are only ever added. */
 CREATE TABLE IF NOT EXISTS change_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

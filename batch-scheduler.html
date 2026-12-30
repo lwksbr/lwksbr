@@ -41,10 +41,15 @@ details.more .grid{margin-top:12px}
 <div class="grid">
 <div class="field"><label for="fromDate">From date</label><input id="fromDate" type="date" required><span class="help">Must be after today (India time).</span></div>
 <div class="field"><label for="toDate">To date</label><input id="toDate" type="date" required><span class="help">The day after From, unless you change it.</span></div>
+<div class="field full"><label>Schedule batch as</label><div class="rate-options">
+<label class="rate-option"><input type="radio" name="role" value="Instructor" checked required>Instructor</label>
+<label class="rate-option"><input type="radio" name="role" value="Organiser">Organiser</label>
+</div></div>
 <div class="field full"><label>Course</label><div class="rate-options">
 <label class="rate-option"><input type="radio" name="course" value="Basic Pranic Healing" required>Basic Pranic Healing</label>
 <label class="rate-option"><input type="radio" name="course" value="Advanced Pranic Healing">Advanced Pranic Healing</label>
 </div></div>
+<div id="instructorField" class="field full hidden"><label for="instructor">Instructor</label><select id="instructor"></select><span class="help">Who teaches the class. The list depends on the course.</span></div>
 <div class="field"><label for="classFee">Class fee</label><input id="classFee" type="number" min="0" max="999999" step="1" required><span class="help">Fresher, first slab (fee and minimum registration).</span></div>
 <div class="field"><label for="lateFee">Late registration fee</label><input id="lateFee" type="number" min="0" max="999999" step="1" required><span class="help">Fresher, second slab (on the To date).</span></div>
 <div class="field"><label for="reviewerFee">Reviewer fee</label><input id="reviewerFee" type="number" min="0" max="999999" step="1" required><span class="help">Both reviewer slabs.</span></div>
@@ -65,6 +70,12 @@ details.more .grid{margin-top:12px}
 const $=id=>document.getElementById(id), form=$('batchForm'), statusBox=$('status');
 const PORTAL='https://organisers.worldpranichealing.com/';
 const DEFAULTS={course:'Basic Pranic Healing',classFee:'7500',lateFee:'8500',reviewerFee:'2000',venue:'Advika Tower',country:'India',state:'Assam',city:'Guwahati',town:'Guwahati'};
+// The portal's "Select Instructor" choices for each course. Keep the same list in automation/wph-batch-scheduler.user.js.
+const INSTRUCTORS={
+  'Basic Pranic Healing':['Arnab Bhattacharjee','Deepak Agarwalla','Jyotismita Bordoloi','Namita Kothari','Nidhi Saraogi','Ram Dhakal'],
+  'Advanced Pranic Healing':['Namita Kothari','Nidhi Saraogi','Ram Dhakal'],
+};
+const ORGANISER_VERSION='1.9.0';   // older scripts ignore the role and would create an instructor batch
 const savedKey='batchSchedulerDefaults';
 const workedKey='batchSchedulerWorked';   // set once the user says the script ran okay in this browser
 const hasWorked=()=>{try{return localStorage.getItem(workedKey)==='1';}catch{return false;}};
@@ -77,18 +88,29 @@ const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x;};
 const nice=d=>`${pad(d.getDate())} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 const read=()=>{try{return JSON.parse(localStorage.getItem(savedKey)||'{}');}catch{return {};}};
 let toTouched=false;
+const role=()=>document.querySelector('[name=role]:checked')?.value||'';
+const course=()=>document.querySelector('[name=course]:checked')?.value||'';
+
+// Show the instructor list for the chosen course; keep the chosen name if that list has it.
+function showInstructors(){
+  const select=$('instructor'),chosen=select.value,names=INSTRUCTORS[course()]||[];
+  select.replaceChildren(new Option('Choose the instructor',''),...names.map(n=>new Option(n,n)));
+  select.value=names.includes(chosen)?chosen:'';
+  $('instructorField').classList.toggle('hidden',role()!=='Organiser');
+}
 
 function fill(values){
   const v={...DEFAULTS,...values};
   const tomorrow=toISO(addDays(parseISO(todayIST()),1));
   $('fromDate').min=tomorrow;$('toDate').min=tomorrow;
   $('fromDate').value=tomorrow;$('toDate').value=toISO(addDays(parseISO(tomorrow),1));toTouched=false;
-  document.querySelector(`[name=course][value="${v.course}"]`).checked=true;
+  document.querySelector('[name=role][value=Instructor]').checked=true;$('instructor').value='';   // never remembered: always starts as Instructor
+  document.querySelector(`[name=course][value="${v.course}"]`).checked=true;showInstructors();
   for(const k of ['classFee','lateFee','reviewerFee','venue','country','state','city','town'])$(k).value=v[k];
   update();
 }
 function values(){
-  return {fromDate:$('fromDate').value,toDate:$('toDate').value,course:document.querySelector('[name=course]:checked')?.value||'',
+  return {fromDate:$('fromDate').value,toDate:$('toDate').value,role:role(),instructor:role()==='Organiser'?$('instructor').value:'',course:course(),
     classFee:$('classFee').value.trim(),lateFee:$('lateFee').value.trim(),reviewerFee:$('reviewerFee').value.trim(),
     venue:$('venue').value.trim(),country:$('country').value.trim(),state:$('state').value.trim(),city:$('city').value.trim(),town:$('town').value.trim()};
 }
@@ -99,6 +121,11 @@ function problem(v){
   if(!v.toDate)return 'Please choose a To date.';
   if(v.toDate<v.fromDate)return 'To date is before From date.';
   if(!v.course)return 'Please choose the course.';
+  if(v.role==='Organiser'){
+    if(!v.instructor)return 'Please choose the instructor.';
+    if(!/^\d/.test(installedVersion)||newer(ORGANISER_VERSION,installedVersion))
+      return `To schedule as an Organiser, this browser needs the script v${ORGANISER_VERSION} or newer${/^\d/.test(installedVersion)?` (it has v${installedVersion})`:', and the script did not answer on this page'}. Update it in Tampermonkey, then refresh this page.`;
+  }
   if(![v.classFee,v.lateFee,v.reviewerFee].every(x=>/^\d{1,6}$/.test(x)))return 'Please fill all three fees as whole numbers.';
   for(const k of ['venue','country','state','city','town'])if(!v[k])return `Please fill ${k}.`;
   return '';
@@ -111,6 +138,7 @@ function update(){
   const head=document.createElement('strong');head.textContent=`${v.course||'Course not chosen'} · ${nice(from)} to ${nice(to)} · ${v.town}`;
   const list=document.createElement('ul');
   for(const line of [
+    v.role==='Organiser'?`Scheduled as: Organiser, instructor ${v.instructor||'not chosen'}`:'Scheduled as: Instructor',
     `Registration ends: offline ${nice(to)} 11:59 PM, online ${nice(from)} 09:00 AM`,
     `Fresher: ₹${v.classFee} until ${nice(addDays(to,-1))} 11:59 PM, then ₹${v.lateFee} on ${nice(to)}`,
     `Reviewer: ₹${v.reviewerFee} in both slabs`,
@@ -121,12 +149,13 @@ function update(){
 $('fromDate').addEventListener('change',()=>{if(!toTouched&&$('fromDate').value)$('toDate').value=toISO(addDays(parseISO($('fromDate').value),1));update();});
 $('toDate').addEventListener('change',()=>{toTouched=true;update();});
 form.addEventListener('input',update);form.addEventListener('change',update);
+for(const r of document.querySelectorAll('[name=role],[name=course]'))r.addEventListener('change',showInstructors);
 $('reset').addEventListener('click',()=>{localStorage.removeItem(savedKey);fill({});statusBox.className='status';statusBox.textContent='Form reset to the default values.';});
 form.addEventListener('submit',event=>{
   event.preventDefault();
   const v=values(),err=problem(v);
-  if(err){statusBox.className='status error';statusBox.textContent=err;return;}
-  const {fromDate,toDate,...keep}=v;localStorage.setItem(savedKey,JSON.stringify(keep));
+  if(err){statusBox.className='status error';statusBox.textContent=err;statusBox.scrollIntoView({block:'center'});return;}
+  const {fromDate,toDate,role:_role,instructor:_instructor,...keep}=v;localStorage.setItem(savedKey,JSON.stringify(keep));
   const json=JSON.stringify(v);
   const b64=btoa(unescape(encodeURIComponent(json))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
   const tab=window.open(`${PORTAL}#wph-run=${b64}`,'_blank');

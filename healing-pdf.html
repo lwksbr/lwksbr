@@ -321,14 +321,14 @@ async function makePDF(){
  const pageW=210,pageH=297,margin=23,contentW=pageW-margin*2;
  const purple=[126,98,164],light=[238,231,246],border=[215,202,230],ink=[48,40,57];
  const month=monthNames[+$('month').value-1],year=$('year').value,currency=$('currency').value;
- const title=`${healer.toUpperCase()} - HEALER SUMMARY FOR THE MONTH OF ${month.toUpperCase()}, ${year}`;
+ const title=`${normalizeName(healer)} - HEALER SUMMARY FOR THE MONTH OF ${month.toUpperCase()}, ${year}`;
  
 function topHeader(first=false){
   if(first){
     doc.setFont(pdfFont,'bold');
     doc.setFontSize(15);
     doc.setTextColor(...purple);
-    doc.text('LIGHTWORKERS BRAHAMAPUTRA',pageW/2,16,{align:'center'});
+    doc.text('Lightworkers Brahamaputra',pageW/2,16,{align:'center'});
 
     doc.setFont(pdfFont,'normal');
     doc.setFontSize(8);
@@ -383,13 +383,13 @@ function topHeader(first=false){
  doc.setDrawColor(...purple);doc.setLineWidth(.3);
  doc.line(margin,sy,margin+half,sy);doc.line(margin+half+18,sy,margin+half*2+18,sy);
  doc.setFont(pdfFont,'normal');doc.setFontSize(8);doc.setTextColor(...ink);
- doc.text(`HEALER (${healer.toUpperCase()})`,margin+half/2,sy+5,{align:'center'});
- doc.text('LIGHTWORKERS BRAHAMAPUTRA',margin+half+18+half/2,sy+5,{align:'center'});
+ doc.text(`HEALER (${normalizeName(healer)})`,margin+half/2,sy+5,{align:'center'});
+ doc.text('Lightworkers Brahamaputra',margin+half+18+half/2,sy+5,{align:'center'});
  // Add healer signature line to pages that do not contain the summary.
  const total=doc.getNumberOfPages();
  for(let p=1;p<=total;p++){
   doc.setPage(p);
-  if(p!==total){const yy=pageH-24;doc.setDrawColor(...purple);doc.setLineWidth(.3);doc.line(margin,yy,margin+58,yy);doc.setFont(pdfFont,'normal');doc.setFontSize(8);doc.setTextColor(...ink);doc.text(`HEALER (${healer.toUpperCase()})`,margin,yy+5)}
+  if(p!==total){const yy=pageH-24;doc.setDrawColor(...purple);doc.setLineWidth(.3);doc.line(margin,yy,margin+58,yy);doc.setFont(pdfFont,'normal');doc.setFontSize(8);doc.setTextColor(...ink);doc.text(`HEALER (${normalizeName(healer)})`,margin,yy+5)}
   doc.setFont(pdfFont,'normal');doc.setFontSize(8);doc.setTextColor(100,91,110);doc.text(`Page ${p} of ${total}`,pageW/2,pageH-9,{align:'center'});
  }
  const filename=`${safeFile(healer)}_${month}_${year}_Summary.pdf`;

@@ -1119,7 +1119,7 @@
   }
  }catch(error){console.error('Unable to read agreement details:',error)}
  function showAgreement(){
-  document.querySelector('[data-agreement="name"]').textContent=data.name.trim();
+  document.querySelector('[data-agreement="name"]').textContent=data.name.trim().toLowerCase().replace(/(^|[\s\-.'’(])(\p{L})/gu,(m,before,letter)=>before+letter.toUpperCase()); // names are always in proper case
   document.querySelector('[data-agreement=service]').textContent=data.service.trim();
   ['total','down','principal','charge','payable','monthly'].forEach(k=>document.querySelector('[data-agreement="'+k+'"]').textContent=format(data[k]));
   document.querySelector('[data-agreement="months"]').textContent=data.months+' Months';

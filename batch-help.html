@@ -90,9 +90,10 @@
       <p>The script takes the batch details from the <a href="batch-scheduler.html">Batch Scheduler page</a>, shows them in a small <strong>Batch Scheduler</strong> box at the bottom-right of the Organiser Portal and, after you press <strong>OK</strong> on the summary, does:</p>
       <ol>
         <li>Logs in (if on the login page) using the browser's saved login.</li>
-        <li>Create Batch → Schedule batch as a Instructor.</li>
+        <li>Create Batch → Schedule batch as a Instructor, or as a Organiser if you chose that on the form.</li>
         <li>Fills From date, To date (From + 1 unless you change it), Course, India / Assam / Guwahati, Town = Guwahati → Submit.
           <ul>
+            <li>For an Organiser batch it also chooses the <strong>Instructor</strong> you picked, and checks it again just before Submit.</li>
             <li>Course is a dropdown with two choices: <strong>Basic Pranic Healing</strong> or <strong>Advanced Pranic Healing</strong>.</li>
             <li>From date must be after today in India time (IST): today or a past date is refused before anything runs. The form starts on tomorrow's date.</li>
           </ul>
@@ -125,7 +126,9 @@
         <tr><th>Box</th><th>What to enter</th><th>Default</th></tr>
         <tr><td>From date</td><td>First day of the class. Must be <strong>after today</strong> (India time); today or a past date is refused.</td><td>Tomorrow</td></tr>
         <tr><td>To date</td><td>Last day of the class. Fills in as the day after From; change it only for a longer class.</td><td>From + 1 day</td></tr>
+        <tr><td>Schedule batch as</td><td><strong>Instructor</strong> or <strong>Organiser</strong>. Organiser needs the script v1.9.0 or newer. This choice is not remembered: the form always starts on Instructor.</td><td>Instructor</td></tr>
         <tr><td>Course</td><td>Basic Pranic Healing or Advanced Pranic Healing.</td><td>Basic Pranic Healing</td></tr>
+        <tr><td>Instructor</td><td>Shown only for Organiser. Choose who teaches the class.<br><strong>Basic:</strong> Arnab Bhattacharjee, Deepak Agarwalla, Jyotismita Bordoloi, Namita Kothari, Nidhi Saraogi, Ram Dhakal.<br><strong>Advanced:</strong> Namita Kothari, Nidhi Saraogi, Ram Dhakal.</td><td>None, you must choose</td></tr>
         <tr><td>Class fee</td><td>Fresher fee until the day before the To date.</td><td><span class="val">7500</span></td></tr>
         <tr><td>Late registration fee</td><td>Fresher fee on the To date itself.</td><td><span class="val">8500</span></td></tr>
         <tr><td>Reviewer fee</td><td>Reviewer fee (both slabs).</td><td><span class="val">2000</span></td></tr>
@@ -143,7 +146,7 @@
 
       <h3>3. What the script does, in order</h3>
       <ol>
-        <li>Create Batch → Schedule batch as a Instructor → fills dates, course, India / Assam / Guwahati, town → Submit.</li>
+        <li>Create Batch → Schedule batch as a Instructor (or Organiser) → fills dates, course, instructor (Organiser only), India / Assam / Guwahati, town → Submit.</li>
         <li>Edit Batch Details → Contact Details: types the venue, picks the first suggestion, Update.</li>
         <li>Registration: Offline end = To date 11:59 PM; Online end = From date 09:00 AM; Update.</li>
         <li>Accounting: edits Fresher row 2 and Reviewer row 2 first, then Fresher row 1 and Reviewer row 1 (dates and fees as in the summary), each with Update Slab.</li>
@@ -173,9 +176,9 @@
       <ol>
         <li>Open <a href="https://organisers.worldpranichealing.com/" target="_blank" rel="noopener">organisers.worldpranichealing.com</a> and press <strong>Login to Dashboard</strong> (your saved email and password fill in by themselves).</li>
         <li>In the left menu, click <strong>Create Batch</strong>.</li>
-        <li>Click <strong>Schedule batch as a Instructor</strong> (the orange box).</li>
+        <li>Click <strong>Schedule batch as a Instructor</strong> (the orange box), or <strong>Schedule batch as a Organiser</strong> (the green box) if someone else teaches the class.</li>
         <li><strong>Date:</strong> in the first box choose <span class="val" data-v="fromSlash"></span>; in the box after <strong>To</strong> choose <span class="val" data-v="toSlash"></span>. Do not use today's date.</li>
-        <li><strong>Course:</strong> choose <strong>Basic Pranic Healing</strong> (or <strong>Advanced Pranic Healing</strong>).</li>
+        <li><strong>Course:</strong> choose <strong>Basic Pranic Healing</strong> (or <strong>Advanced Pranic Healing</strong>). On the Organiser form, then choose the teacher under <strong>Select Instructor</strong>.</li>
         <li><strong>Place:</strong> first box <strong>India</strong>, second box <strong>Assam</strong>. Click the third box, type <span class="val">Guwahati</span> and choose the first option, <strong>Guwahati</strong> (not North Guwahati).</li>
         <li><strong>Town:</strong> type <span class="val">Guwahati</span>.</li>
         <li>Click the green <strong>Submit</strong> button. The new batch page opens, showing <strong>Batch ID # …</strong> and <strong>SCHEDULED</strong>.</li>

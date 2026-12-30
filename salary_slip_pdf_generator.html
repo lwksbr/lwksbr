@@ -321,7 +321,7 @@ function drawSlip(doc,font,s,info,top){
   const amount=(n,y,bold)=>{const size=9,value=n===0?'-':Math.abs(n).toLocaleString('en-IN',{minimumFractionDigits:2});text(font==='helvetica'?'Rs.':'₹',x[1]+pad,y,{size,bold});text(n<0?`(${value})`:value,x[2]-pad,y,{size,bold,align:'right'})};
   let y=top;
   box(x[0],y,width,14);
-  text('M/S LIGHTWORKERS BRAHAMAPUTRA',x[0]+width/2,y+5,{size:13,bold:true,color:PURPLE,align:'center'});
+  text('M/s Lightworkers Brahamaputra',x[0]+width/2,y+5,{size:13,bold:true,color:PURPLE,align:'center'});
   text('4TH FLOOR, ADVIKA TOWER, MG ROAD, PAN BAZAAR, GUWAHATI, ASSAM - 781001',x[0]+width/2,y+10.7,{size:8,align:'center'});y+=14;
   box(x[0],y,width,ROW,PURPLE);text('Pay Slip: '+info.short,x[0]+width/2,y+ROW/2,{bold:true,color:WHITE,align:'center'});y+=ROW;
   box(x[0],y,x[2]-x[0],ROW,LIGHT);box(x[2],y,x[4]-x[2],ROW,LIGHT);

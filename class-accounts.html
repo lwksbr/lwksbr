@@ -17,7 +17,13 @@ td input.fee{width:100px;text-align:right}
 .totals td:last-child{text-align:right}
 .totals tr:last-child td{font-weight:700;color:var(--deep)}
 .choices{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin-top:10px}
-#paymentDialog{width:min(520px,calc(100vw - 20px))}
+#paymentDialog,#combineDialog{width:min(560px,calc(100vw - 20px))}
+.grid.two{grid-template-columns:1fr 1fr}
+.line{margin-top:12px;align-items:end}
+.line label.check{padding-bottom:10px}
+.place{display:flex;align-items:center;gap:5px}
+.place button{padding:6px 9px}
+#combined ul{margin:6px 0;padding-left:20px}
 </style>
 </head>
 <body>
@@ -32,32 +38,38 @@ td input.fee{width:100px;text-align:right}
     <div class="message" data-message role="alert" hidden></div>
 
     <div id="account" hidden>
+      <div class="card" id="combined" hidden>
+        <strong>Combined accounts</strong>
+        <ul id="combinedList"></ul>
+        <p class="help">Students pay once for all these classes. The classes and student records stay separate.</p>
+      </div>
       <div class="card bar">
         <button type="button" id="makePdf">Download PDF</button>
         <button type="button" id="makeExcel">Download Excel</button>
+        <button type="button" class="light" id="combine"></button>
       </div>
 
       <form class="card" id="accountForm" novalidate>
+        <div class="grid two" id="feeFields"></div>
         <div class="grid">
-          <label>Fee for freshers (₹)<input name="fresher_fee" inputmode="numeric" autocomplete="off"></label>
-          <label>Fee for reviewers (₹)<input name="reviewer_fee" inputmode="numeric" autocomplete="off"></label>
+          <label id="usualDiscount" hidden>Usual discount for taking the classes together (₹)<input name="discount" inputmode="numeric" autocomplete="off"></label>
           <label class="wide">Note below the accounts<textarea name="footnote" maxlength="1000" placeholder="For example: *₹10,000 cash was handed over to … on …"></textarea></label>
         </div>
-        <p class="help">These fees are filled in when you add a student. Changing them does not change students already added.</p>
+        <p class="help">The fees are filled in when you add a student. Changing them does not change students already added.</p>
         <button type="submit">Save fees and note</button>
       </form>
 
       <form class="card" id="addForm" novalidate>
         <div class="grid">
           <label class="full-small">Add a student<input id="addName" maxlength="120" autocomplete="off" placeholder="Type a name or phone number"></label>
-          <label>Attending as<select id="addType"><option value="fresher">Fresher</option><option value="reviewer">Reviewer</option></select></label>
-          <label>Fee (₹)<input id="addFee" inputmode="numeric" autocomplete="off"></label>
         </div>
+        <div id="addClasses"></div>
+        <div class="grid line"><label id="addDiscountLabel" hidden>Discount (₹)<input id="addDiscount" inputmode="numeric" autocomplete="off"></label></div>
         <div id="choices" class="choices"></div>
       </form>
 
       <div class="card table"><table>
-        <thead><tr><th>No.</th><th>Name</th><th>Total fee (₹)</th><th>Payments</th><th class="number">Pending (₹)</th><th></th></tr></thead>
+        <thead id="head"></thead>
         <tbody id="rows"></tbody>
       </table><p id="noRows" class="empty">No students in this class yet.</p></div>
 
@@ -78,6 +90,21 @@ td input.fee{width:100px;text-align:right}
       </div>
       <p class="help">UPI and Cash count as paid to the Trust. LWKS is money kept with Lightworkers Brahamaputra. For money given back to the student, enter a minus amount.</p>
       <div class="bar"><button type="submit">Save payment</button><button type="button" class="danger" id="removePayment">Remove payment</button></div>
+    </form>
+  </div>
+</dialog>
+
+<dialog id="combineDialog" aria-labelledby="combineTitle">
+  <div class="dialog-head"><h2 id="combineTitle">Make accounts together</h2><button type="button" class="light small" data-close>Close</button></div>
+  <div class="dialog-body">
+    <div class="message" data-message role="alert" hidden></div>
+    <form id="combineForm" novalidate>
+      <div class="grid two">
+        <label>Other class<select name="otherId"></select></label>
+        <label id="combineDiscount">Usual discount for taking the classes together (₹)<input name="discount" inputmode="numeric" autocomplete="off" placeholder="0"></label>
+      </div>
+      <p class="help">The classes, attendance and certificates stay separate. Fees, payments and pending amounts are shown together. The discount is given to students of both classes, and can be changed for each student. The classes can be separated again until a payment is recorded.</p>
+      <div class="bar"><button type="submit">Combine accounts</button></div>
     </form>
   </div>
 </dialog>

@@ -9,7 +9,8 @@
 | `xlsx-export.js` | Makes the Excel files |
 | `functions/api/students.js` | Reads and saves records, and checks who is allowed |
 | `functions/api/class-accounts.js` | The same for class accounts |
-| `students-schema.sql` | Creates the tables |
+| `functions/_names.js` | Puts every saved name in proper case |
+| [students-schema.sql](students-schema.sql) | Creates the tables |
 
 Do steps 1 to 3 **before** uploading the files. The sign-in settings `TEAM_DOMAIN` and `POLICY_AUD` are the ones already used by the healing pages (see `HEALING_ENTRY_SETUP.md`). If you ran an earlier `students-schema.sql`, run the new one as well: it only adds what is missing.
 
@@ -18,7 +19,7 @@ Do steps 1 to 3 **before** uploading the files. The sign-in settings `TEAM_DOMAI
 ## 1. Create the database
 
 1. In the Cloudflare dashboard, open **Storage & databases > D1 SQL database** (older versions: **Workers & Pages > D1**) and choose **Create**. Name it `student-database`. Keep it separate from the healing database.
-2. Open its **Console**, paste everything from `students-schema.sql`, and run it.
+2. Open its **Console**, paste everything from [students-schema.sql](students-schema.sql), and run it.
 3. Check it: run `SELECT COUNT(*) FROM courses;`. The answer should be 12.
 
 ## 2. Connect it to the website
@@ -59,7 +60,18 @@ To let someone in later, do both, then upload the site again:
 - Set the fresher and reviewer fees, then add students by typing a name. Saved students and similar spellings are offered. A new name is also saved in the student database.
 - **UPI** and **Cash** count as paid to the Trust, **LWKS** as kept with Lightworkers Brahamaputra, and **Cash\*** as cash handed over; explain it in the note. A minus amount is money given back.
 - **Download PDF** makes the account sheet of the chosen class: every student, installment and pending amount, the totals, the note and places to sign. The downloads show what is saved, so save the fees and note first.
-- **Download Excel** gives the same account as an Excel file. **Download all classes (Excel)** gives every class with fees or payments in one file, with a sheet each for classes, students and payments.
+- **Download Excel** gives the same account as an Excel file. **Download all classes (Excel)** gives every class with fees or payments in one file, with a sheet each for accounts, students, fees by class and payments. Combined classes share one line, such as "12 + 13".
+
+### Accounts of two or more classes together
+
+For classes whose students pay together, such as two classes on consecutive days. Up to four can be combined. The classes, attendance and certificates stay separate.
+
+- Open one class, choose **Make accounts together with…**, then pick the other class and enter the usual discount. Opening either class now shows the same combined accounts.
+- When adding a student, tick the classes they are joining. **Add** in the table puts a student in one more class, and **×** takes them out of one.
+- Each student has a fee for each class and one **Discount**, all editable in the table. Students of two or more classes start with the usual discount. It cannot be more than the student's total fees.
+- Changing the usual discount later does not change discounts already given. Students of two or more classes who have none saved yet do get it.
+- Enter each payment once. It counts for all the combined classes.
+- **Separate** undoes it, until a payment is recorded. After that only a class without students can be taken out. The discounts are removed, and each class shows its own earlier note again.
 
 ## Backups
 

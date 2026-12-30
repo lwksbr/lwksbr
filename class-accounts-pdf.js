@@ -1,6 +1,7 @@
-// Makes the PDF of one class account in the browser, in the style of the centre's other PDFs.
-// Used by class-accounts-page.js: await ClassAccountsPdf.save(account, totals)
+// Makes the PDF of one account, of one class or several combined, in the style of the centre's other PDFs.
+// Used by class-accounts-page.js: await ClassAccountsPdf.save(account, totals, helpers)
 //   account: as sent by /api/class-accounts?class=12;  totals: [[label, amount], ...], the last one is the grand total
+//   helpers: names, sums and the file name, worked out by the page
 const ClassAccountsPdf = (() => {
   'use strict';
   const FONT_BASE = 'https://cdn.jsdelivr.net/gh/notofonts/notofonts.github.io@noto-monthly-release-24.9.1/fonts/NotoSans/hinted/ttf/NotoSans-';
@@ -25,7 +26,7 @@ const ClassAccountsPdf = (() => {
   const ordinal = (n) => n + (n > 10 && n < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
   const shortDate = (iso) => iso.split('-').reverse().join('-').replace(/-\d\d(\d\d)$/, '-$1'); // 11-09-26
 
-  async function save(account, totals) {
+  async function save(account, totals, helpers) {
     if (!window.jspdf?.jsPDF?.API.autoTable) throw new Error('The PDF library could not be loaded. Check your internet connection and reload the page.');
     const newPage = () => new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
     const doc = newPage(), trial = newPage(); // the trial is only for measuring
@@ -47,44 +48,61 @@ const ClassAccountsPdf = (() => {
     };
 
     // ---------- Heading ----------
-    const { class: klass, students } = account, centre = PAGE_W / 2;
+    const { classes, joint, students } = account, { classNames, join, feesOf, dueOf, pendingOf } = helpers, centre = PAGE_W / 2;
     const lastPaid = students.flatMap((row) => row.payments.map((item) => item.paid_on)).sort().at(-1);
-    write('LIGHTWORKERS BRAHAMAPUTRA', centre, 13, { size: 15, bold: true, color: PURPLE, align: 'center' });
+    write('Lightworkers Brahamaputra', centre, 13, { size: 15, bold: true, color: PURPLE, align: 'center' });
     write('401, 4th Floor, Advika Tower, MG Road, Pan Bazar, Guwahati, Assam - 781001', centre, 17.5, { size: 8, align: 'center' });
-    const title = doc.setFont(font, 'bold').setFontSize(10).splitTextToSize(plain(`STUDENTS FOR ${klass.course} ON ${Records.classDates(klass)}`.toUpperCase()), PAGE_W - 2 * MARGIN);
+    const title = doc.setFont(font, 'bold').setFontSize(10).splitTextToSize(plain(`Students for ${join(classes.map((klass) => `${klass.course} on ${Records.classDates(klass)}`))}`), PAGE_W - 2 * MARGIN);
     write(title, centre, 25, { size: 10, bold: true, align: 'center' });
     let y = 25 + (title.length - 1) * 4.2;
-    const about = [klass.trainer && `Trainer: ${klass.trainer}`, klass.place && `Place: ${klass.place}`, lastPaid && `Accounts till ${Records.showDate(lastPaid)}`].filter(Boolean).join('   |   ');
-    if (about) write(plain(about), centre, y += 4.8, { size: 8.5, align: 'center' });
+    // The trainer or place is written once when it is the same for every class.
+    const detail = (label, key) => {
+      const known = classes.map((klass, i) => [klass[key], classNames[i]]).filter(([value]) => value), same = known.length === classes.length && new Set(known.map(([value]) => value)).size === 1;
+      return known.length ? `${label}: ${same ? known[0][0] : known.map(([value, name]) => `${value} (${name})`).join(', ')}` : '';
+    };
+    const about = [detail('Trainer', 'trainer'), detail('Place', 'place'), lastPaid && `Accounts till ${Records.showDate(lastPaid)}`].filter(Boolean).join('   |   ');
+    if (about) {
+      const lines = doc.setFont(font, 'normal').setFontSize(8.5).splitTextToSize(plain(about), PAGE_W - 2 * MARGIN);
+      write(lines, centre, y += 4.8, { size: 8.5, align: 'center' });
+      y += (lines.length - 1) * 3.6;
+    }
     doc.setDrawColor(...LINE).setLineWidth(0.3).line(MARGIN, y + 3, PAGE_W - MARGIN, y + 3);
 
     // ---------- Students ----------
-    const most = Math.max(0, ...students.map((row) => row.payments.length)), across = Math.min(MOST, Math.max(LEAST, most));
+    // Combined accounts have a fee for each class, the discount and the total to pay, so fewer installments fit side by side.
+    const most = Math.max(0, ...students.map((row) => row.payments.length)), across = joint ? (classes.length > 3 ? 2 : 3) : Math.min(MOST, Math.max(LEAST, most));
+    const feeText = (place) => !place ? '-' : place.fee === null ? 'Not set' : money(place.fee);
+    const feeHeads = joint ? [...classNames.map((name) => `${plain(name)} Fee`), 'Discount', 'Total to Pay'] : ['Total Fee'];
     const head = [[
-      { content: 'S No', rowSpan: 2 }, { content: 'Name', rowSpan: 2 }, { content: 'Total Fee', rowSpan: 2 },
+      { content: 'S No', rowSpan: 2 }, { content: 'Name', rowSpan: 2 }, ...feeHeads.map((content) => ({ content, rowSpan: 2, styles: joint ? { fontSize: 7, cellPadding: { vertical: 1, horizontal: 0.8 } } : {} })),
       ...Array.from({ length: across }, (_, i) => ({ content: Array.from({ length: Math.max(1, Math.ceil((most - i) / across)) }, (_, k) => ordinal(i + 1 + k * across)).join(' / ') + ' Installment', colSpan: 3 })),
       { content: 'Pending by Student', rowSpan: 2 },
     ], Array.from({ length: across }, () => ['Date', 'Amount', 'Mode']).flat()];
     const body = students.flatMap((row, i) => {
-      const lines = Math.max(1, Math.ceil(row.payments.length / across)), pending = (row.fee || 0) - row.payments.reduce((sum, item) => sum + item.amount, 0);
+      const lines = Math.max(1, Math.ceil(row.payments.length / across)), pending = pendingOf(row);
       const fill = i % 2 ? { fillColor: STRIPE } : {}, tall = (content, styles) => ({ content, rowSpan: lines, styles: { ...styles, ...fill } });
       return Array.from({ length: lines }, (_, line) => {
         const paid = Array.from({ length: across }, (_, k) => {
           const item = row.payments[line * across + k];
           return [[item ? shortDate(item.paid_on) : '', 'center'], [item ? money(item.amount) : '', 'right'], [item ? item.mode : '', 'center']].map(([content, halign]) => ({ content, styles: { halign, ...fill } }));
         }).flat();
+        const reviewer = (place) => place?.type === 'reviewer';
         return line ? paid : [
-          tall(String(i + 1), { halign: 'center' }), tall(plain(row.name) + (row.type === 'reviewer' ? ' (Reviewer)' : '')), tall(row.fee === null ? 'Not set' : money(row.fee), { halign: 'right' }),
+          tall(String(i + 1), { halign: 'center' }), tall(plain(row.name) + (!joint && reviewer(row.places[0]) ? ' (Reviewer)' : '')),
+          ...row.places.map((place) => tall(feeText(place) + (joint && reviewer(place) ? '\n(Reviewer)' : ''), { halign: 'right' })),
+          ...(joint ? [tall(row.discount ? money(row.discount) : '-', { halign: 'right' }), tall(money(dueOf(row)), { halign: 'right', fontStyle: 'bold' })] : []),
           ...paid, tall(money(pending), { halign: 'right', fontStyle: pending ? 'bold' : 'normal' })];
       });
     });
-    const dark = { fillColor: LIGHT, textColor: HEAD, fontStyle: 'bold' };
-    body.push([{ content: 'TOTAL TO BE RECEIVED', colSpan: 2, styles: dark }, { content: money(students.reduce((sum, row) => sum + (row.fee || 0), 0)), styles: { ...dark, halign: 'right' } }, { content: '', colSpan: across * 3 + 1, styles: dark }]);
-    const narrow = across === MOST, part = (PAGE_W - 2 * MARGIN - 10 - 46 - 18 - 20) / across / 3;
-    const widths = [10, 46, 18, ...Array.from({ length: across }, () => [part * 1.12, part * 1.06, part * 0.82]).flat(), 20];
+    const dark = { fillColor: LIGHT, textColor: HEAD, fontStyle: 'bold' }, sum = (pick) => students.reduce((total, row) => total + pick(row), 0);
+    const sums = joint ? [...classes.map((_, i) => sum((row) => row.places[i]?.fee || 0)), sum((row) => row.discount), sum(dueOf)] : [sum(feesOf)];
+    body.push([{ content: joint ? 'TOTAL' : 'TOTAL TO BE RECEIVED', colSpan: 2, styles: dark }, ...sums.map((amount) => ({ content: money(amount), styles: { ...dark, halign: 'right' } })), { content: '', colSpan: across * 3 + 1, styles: dark }]);
+    const start = joint ? [9, 40, ...classes.map(() => 21), 16, 18] : [10, 46, 18];
+    const narrow = joint || across === MOST, part = (PAGE_W - 2 * MARGIN - start.reduce((a, b) => a + b) - 20) / across / 3;
+    const widths = [...start, ...Array.from({ length: across }, () => [part * 1.12, part * 1.06, part * 0.82]).flat(), 20];
     const look = (vertical) => ({ theme: 'grid', styles: { font, fontSize: narrow ? 7.4 : 8.2, cellPadding: { vertical, horizontal: narrow ? 1 : 1.6 }, textColor: INK, lineColor: LINE, lineWidth: 0.2, overflow: 'linebreak', valign: 'middle' }, headStyles: { ...dark, halign: 'center' }, rowPageBreak: 'avoid' });
     const table = (vertical) => ({ ...look(vertical), startY: y + 6, head, body, margin: { left: MARGIN, right: MARGIN, top: 12, bottom: 16 }, columnStyles: Object.fromEntries(widths.map((cellWidth, i) => [i, { cellWidth }])) });
-    const note = account.account.footnote ? doc.setFont(font, 'normal').setFontSize(8.5).splitTextToSize(plain(account.account.footnote), 150) : [];
+    const note = account.footnote ? doc.setFont(font, 'normal').setFontSize(8.5).splitTextToSize(plain(account.footnote), 150) : [];
     const need = (vertical) => 6 + Math.max(totals.length * (3.4 + 2 * vertical), note.length * 4 + 6) + 19; // height of everything below the table
     // Tighten the rows only as much as needed to keep a normal class on one page. A larger class keeps the normal spacing.
     const fits = (vertical) => {
@@ -116,7 +134,7 @@ const ClassAccountsPdf = (() => {
 
     const pages = doc.getNumberOfPages();
     for (let page = 1; page <= pages; page++) { doc.setPage(page); write(`Page ${page} of ${pages}`, centre, PAGE_H - 5, { size: 8, color: GREY, align: 'center' }); }
-    doc.save(`${klass.course} ${Records.classDates(klass)} accounts.pdf`.replace(/[\\/:*?"<>|]/g, ' '));
+    doc.save(helpers.fileName);
   }
   return { save };
 })();

@@ -4,9 +4,10 @@
 //   GET  /api/students?history=12   changes made to student 12
 //   POST /api/students              { action, ... }, see ACTIONS
 import { canUseStudents, isAdmin } from "../_admin.js";
+import { properName, properTitle } from "../_names.js";
 
 const ACTIONS = { saveStudent, archiveStudent, saveClass, deleteClass, addCourse, addAttendance, updateAttendance, removeAttendance, importRecords };
-const STALE = "Someone else changed this record after you opened it. Nothing was saved. Reload the page to see the latest version.";
+export const STALE = "Someone else changed this record after you opened it. Nothing was saved. Reload the page to see the latest version.";
 const MAX_ADD = 200;
 
 export async function onRequestGet({ request, env, data }) {
@@ -63,13 +64,13 @@ export async function runAction(actions, request, env, data) {
 export async function saveStudent(db, body, who) {
   const input = body.student ?? {};
   const student = {
-    name: tidyName(clean(input.name, 120)),
+    name: properName(clean(input.name, 120)),
     phone: toPhone(input.phone, "phone number"),
     phone2: toPhone(input.phone2, "second phone number"),
     email: clean(input.email, 160).toLowerCase(),
     date_of_birth: toDate(input.date_of_birth, "date of birth"),
     profession: clean(input.profession, 120),
-    reference: clean(input.reference, 120),
+    reference: properTitle(clean(input.reference, 120)),
     dnd: input.dnd ? 1 : 0,
     notes: cleanNotes(input.notes),
   };
@@ -106,8 +107,8 @@ export async function saveClass(db, body, who) {
     start_date: toDate(input.start_date, "start date"),
     end_date: toDate(input.end_date, "end date"),
     crm_date: toDate(input.crm_date, "CRM class date"),
-    trainer: clean(input.trainer, 120),
-    place: clean(input.place, 120),
+    trainer: properName(clean(input.trainer, 120)),
+    place: properTitle(clean(input.place, 120)),
     notes: cleanNotes(input.notes),
   };
   if (!item.course_id) throw new Refusal("Choose the course.");
@@ -136,7 +137,7 @@ async function deleteClass(db, body, who) {
 }
 
 async function addCourse(db, body, who) {
-  const name = clean(body.name, 120);
+  const name = properTitle(clean(body.name, 120));
   if (name.length < 2) throw new Refusal("Enter the course name.");
   const existing = await db.prepare("SELECT id FROM courses WHERE name = ?").bind(name).first();
   if (existing) return json({ ok: true, id: existing.id });
@@ -206,21 +207,29 @@ export async function removeAttendance(db, body, who) {
   const before = await find(db, "attendance", body.id);
   // Payments must never vanish with the student's place in the class.
   const paid = await db.prepare("SELECT 1 FROM payments WHERE attendance_id = ? LIMIT 1").bind(before.id).first();
-  if (paid) throw new Refusal("Payments are recorded for this student in this class. Remove them in Class Accounts first.");
+  if (paid) throw new Refusal("Payments are recorded for this student in this class. Open Class Accounts and make the change there.");
   return remove(db, "attendance", before, body.version, who, { student: before.student_id, class: before.class_id });
 }
 
 // ---------- One-time import of old records (students.html#import), admins only ----------
 
 /**
- * The file holds a name and three lists. Each list is a string of JSON that goes to the database as it
- * is, so that a large file needs little work here. "n" numbers students and classes inside the file;
+ * The file holds a name and three lists. Each list is a string of JSON that goes to the database in one
+ * piece, so that a large file needs little work here. "n" numbers students and classes inside the file;
  * attendance points to them as "s" and "c". Everything is saved together, or nothing is.
  */
 async function importRecords(db, body, who) {
   if (!isAdmin(who)) throw new Refusal("Only the admin can import records.", 403);
   const name = clean(body.name, 80), lists = [body.students, body.classes, body.attendance];
   if (!name || lists.some((list) => typeof list !== "string" || !list.startsWith("[") || list.length > 1900000)) throw new Refusal("This is not a student import file.");
+  const proper = (list, rules) => JSON.stringify(JSON.parse(list).map((row) => {
+    for (const [key, rule] of Object.entries(rules)) row[key] = rule(clean(row[key], 120));
+    return row;
+  }));
+  try {
+    lists[0] = proper(lists[0], { name: properName, reference: properTitle });
+    lists[1] = proper(lists[1], { trainer: properName });
+  } catch { throw new Refusal("This is not a student import file."); }
   if (await db.prepare("SELECT 1 FROM change_log WHERE action = 'imported' AND details = ?").bind(JSON.stringify({ name })).first()) {
     throw new Refusal("This file has already been imported.", 409);
   }
@@ -267,7 +276,7 @@ export async function insert(db, table, values, who, about = {}) {
   return json({ ok: true, id: added.meta.last_row_id, version: 1 });
 }
 
-function logInsert(db, table, values, who, about = {}) {
+export function logInsert(db, table, values, who, about = {}) {
   return db.prepare(
     `INSERT INTO change_log (changed_at, changed_by, action, record_type, record_id, student_id, class_id, details)
      SELECT ?1, ?2, 'added', ?3, last_insert_rowid(), CASE ?3 WHEN 'students' THEN last_insert_rowid() ELSE ?5 END, CASE ?3 WHEN 'classes' THEN last_insert_rowid() ELSE ?6 END, ?4`
@@ -335,12 +344,6 @@ export function toId(value) { const id = Number(value); return Number.isSafeInte
 export function today() { return new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10); } // Indian date
 export function clean(value, max) { return typeof value === "string" ? value.trim().replace(/\s+/g, " ").slice(0, max) : ""; }
 export function cleanNotes(value) { return typeof value === "string" ? value.trim().slice(0, 1000) : ""; }
-
-/** Names typed all in capitals or all in small letters become "Proper Case"; others are kept. */
-export function tidyName(name) {
-  if (name !== name.toUpperCase() && name !== name.toLowerCase()) return name;
-  return name.toLowerCase().replace(/(^|[\s'.-])\p{L}/gu, (part) => part.toUpperCase());
-}
 
 /** Indian mobile numbers are kept as 10 digits, however typed; numbers from abroad keep a leading +. */
 export function toPhone(value, label) {
